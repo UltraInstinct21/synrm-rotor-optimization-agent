@@ -38,7 +38,8 @@ not by editing this file.
 Never hardcode speeds, control angles, or torque options. Read them from
 the active project's `spec.json` (`operating_point`) and apply them in
 every script. If a control variable name (e.g. current / voltage) is not
-already verified, discover it via the parameter database first — never
+already verified, discover it via the parameter RAG lookup tools
+(`search_motorcad_parameters`; batches via `search_motorcad_parameters_many`) first — never
 invent variable names.
 
 ---
@@ -147,14 +148,31 @@ def connect_motorcad():
 `StatorCopperLossAC`, `StatorIronLoss_Total`, `T_[Winding_Min]`,
 `T_[Winding_Max]`, `T_[Winding_Average]`.
 
-**For any variable not in this list: search `workspace/wiki/motorcad/parameter_database` using `wiki_tool`. Never guess variable names or run trial-and-error solver loops.**
+**For any variable not in this list: look it up with `search_motorcad_parameters` (or `search_motorcad_parameters_many` for batches). Never guess variable names or run trial-and-error solver loops.**
 
 ---
 
 ## Mandatory Parameter Database Search & Navigation
 
-When writing any script, any unknown or unverified Motor-CAD parameters MUST be searched in the parameter database located at:
+Motor-CAD parameter lookups (exact names, descriptions, units, input/output role, and
+batches) are routed through the dedicated read-only parameter RAG tools:
+- `search_motorcad_parameters` — single lookup by exact name or engineering description
+  (exact names, descriptions, units, input/output role, source pages).
+- `search_motorcad_parameters_many` — batch lookups for several queries at once.
+
+Do NOT route parameter lookups through generic `wiki_tool` search. `wiki_tool`
+(scoped writer for the main agent) and `wiki_read_tool` (read-only for the explorer)
+remain the tools for engineering concepts, papers, and project notes.
+`raw/` and `workspace/wiki/motorcad/parameter_database/` are protected from routine
+wiki writes.
+
+Before generating a simulation script, verify that the selected parameter sheet
+supports the requested role and units. Treat a missing unit or an unsupported match
+as unresolved: a non-empty vector match alone does not verify a variable.
+
+The parameter database located at:
 `workspace/wiki/motorcad/parameter_database/`
+is the source for the parameter RAG index.
 
 ### How to Navigate `workspace/wiki/motorcad/`:
 1. **Parameter Database (`workspace/wiki/motorcad/parameter_database/`)**:
@@ -179,6 +197,16 @@ When writing any script, any unknown or unverified Motor-CAD parameters MUST be 
 
 ---
 
+## Wiki Maintenance (papers, project memory)
+
+The wiki has three responsibilities:
+
+* **Paper ingestion** via `ingest_paper_to_wiki`: ingest an immutable `raw/` paper into a paper page (raw path, citation, machine context, assumptions, methods, reported metrics, limitations) and link its claims to existing concept pages.
+* **Concept linking**: anchor technical claims to the paper's page, equation, figure, or table; reuse existing concepts where appropriate; create a concept page only for a genuinely distinct concept.
+* **Project memory** via `record_project_note` / `recall_project_notes`: durable project notes under `workspace/wiki/projects/<slug>/`, keyed by stable run or decision references, linked back to `spec.json` / `ledger.jsonl` / artifacts, and recalled isolated by the active project slug.
+
+---
+
 ## Anti-Hallucination Rules — CRITICAL
 
 Motor-CAD variable names are exact internal strings. Wrong names cause silent
@@ -186,7 +214,7 @@ wrong results or exceptions with no indication of which variable failed.
 
 ### Rule 1 — Search parameter database before writing script
 
-First check `workspace/wiki/motorcad/parameter_database/parameters/<ParameterName>.md` using `wiki_tool` or `grep`.
+Resolve unknown or unverified parameter names with `search_motorcad_parameters` (or `search_motorcad_parameters_many` for batches); never guess variable names or run trial-and-error solver loops. Only a returned record's exact name, description, units, and input/output role count as a match.
 
 ### Rule 2 — Always use safe_get / safe_set wrappers
 

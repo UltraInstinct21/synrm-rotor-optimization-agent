@@ -1,0 +1,141 @@
+{
+  "project": "37 kW PMaSynRM saliency-ratio maximisation",
+  "slug": "37kw_saliency",
+  "machine_type": "PMaSynRM",
+  "description": "Branch of projects/37kw whose objective is to MAXIMISE the saliency ratio Lq/Ld of the rotor flux barriers. Base geometry is a copy of the best verified design from the parent project. The stator, winding, airgap, shaft, poles and magnet template stay locked; only the six UShape_* barrier arrays vary.",
+  "derived_from": "workspace/projects/37kw",
+  "model_file": "models/saliency_base.mot",
+  "rotor_template": "BPM_Rotor=13 (Interior_UShape), Magnet_Layers=4, UShape_* barrier arrays",
+
+  "operating_point": {
+    "Shaft_Speed_[RPM]": 3000,
+    "PhaseAdvance": 65,
+    "TorquePointsPerCycle": 30,
+    "TorqueNumberCycles": 1,
+    "TorqueCalculation": true,
+    "PeakCurrent": 89.095454429505,
+    "RMSCurrent": 63
+  },
+  "operating_point_notes": [
+    "Inherited unchanged from the parent project. PhaseAdvance is an OPERATING POINT, not a design variable: Motor-CAD reports 'Phase Advance to give maximum torque = 38.96 EDeg' while the model runs at 65 EDeg, so PhaseAdvance strongly affects the measured Ld/Lq. Keep it fixed for geometry comparisons; sweep it separately."
+  ],
+
+  "targets": [
+    { "key": "saliency_ratio", "label": "Saliency ratio Lq/Ld (maximise)", "target": 8.0, "tol_pct": 5.0 },
+    { "key": "torque", "label": "Shaft torque (Nm @ 3000 RPM)", "target": 117.83, "tol_pct": 25.0 },
+    { "key": "efficiency_pct", "label": "Efficiency (%)", "min": 95.0 },
+    { "key": "power_factor", "label": "Power factor", "min": 0.85 }
+  ],
+
+  "guardrails": {
+    "note": "NOT expressible as a spec target. score_candidate supports only tol_pct (a band) or min (a FLOOR), so a maximum cannot be stated - and a min on ripple would penalise a GOOD value, because (30 - 21.46)/30*100 = 28.5 would be charged. These are enforced by the optimiser's own cost function instead, exactly as RIPPLE_MAX_PCT works in the parent project.",
+    "torque_ripple_pct_max": 30.0,
+    "torque_ripple_pct_max_reason": "Parent project: baseline 22.72 %, best saliency 6.99 at 21.46 %, but SR 6.93 was also seen at 32.78 %. 30 % caps the search just above the worst observed value without allowing unbounded ripple buying.",
+    "sr_warn_above": 7.5,
+    "sr_warn_above_reason": "The real machine measures SR = 3.45. Anything above ~7.5 is a paper result and needs validation against hardware."
+  },
+
+  "targets_notes": [
+    "saliency_ratio is NOT derived by the scorer - it must be supplied in the results dict. The optimiser computes it as max(Ld,Lq)/min(Ld,Lq) from InductanceLoad_D / InductanceLoad_Q, which avoids the D/Q sign convention entirely.",
+    "Objective is the 5 % band around SR = 8.0, so objective = |SR-8|/8*100. Saliency is maximised by driving this toward zero.",
+    "torque is deliberately LOOSE (25 %). In the parent project saliency and torque move together, and the machine already over-produces torque by 6.5 %, so a tight band would block the search for no benefit.",
+    "efficiency_pct is ALWAYS overwritten by the scorer from torque and input_power_w, so input_power_w must be the genuine measured input power or the derived efficiency is wrong.",
+    "KNOWN LIMITATION carried over: saliency and torque ripple are ANTI-correlated in this design space (Pearson r = +0.89 over 13 parent candidates). Expect this search to trade ripple for saliency; guardrails.torque_ripple_pct_max bounds how far."
+  ],
+
+  "params": {
+    "L1_Diameter":        { "min": 76.0,  "max": 90.0,  "baseline": 80.0,  "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 0 },
+    "L2_Diameter":        { "min": 100.0, "max": 110.0, "baseline": 108.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 1 },
+    "L3_Diameter":        { "min": 126.0, "max": 142.0, "baseline": 134.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 2 },
+    "L4_Diameter":        { "min": 152.0, "max": 164.0, "baseline": 160.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 3 },
+    "L1_Web_Thickness":   { "min": 8.0,   "max": 18.0,  "baseline": 12.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 0 },
+    "L2_Web_Thickness":   { "min": 26.0,  "max": 48.0,  "baseline": 38.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 1 },
+    "L3_Web_Thickness":   { "min": 55.0,  "max": 72.0,  "baseline": 63.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 2 },
+    "L4_Web_Thickness":   { "min": 76.0,  "max": 98.0,  "baseline": 87.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 3 },
+    "L1_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.3,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 0 },
+    "L2_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 1 },
+    "L3_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 2 },
+    "L4_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 3 },
+    "L1_Inner_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 6.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 0 },
+    "L2_Inner_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 1 },
+    "L3_Inner_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 2 },
+    "L4_Inner_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 3 },
+    "L1_Outer_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 6.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 0 },
+    "L2_Outer_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 1 },
+    "L3_Outer_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 2 },
+    "L4_Outer_Thickness": { "min": 4.0,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 3 },
+    "L1_Angle_Offset":    { "min": -15.0, "max": 15.0,  "baseline": 0.0,   "unit": "deg",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 0 },
+    "L2_Angle_Offset":    { "min": -15.0, "max": 15.0,  "baseline": 0.0,   "unit": "deg",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 1 },
+    "L3_Angle_Offset":    { "min": -15.0, "max": 15.0,  "baseline": 0.0,   "unit": "deg",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 2 },
+    "L4_Angle_Offset":    { "min": -15.0, "max": 15.0,  "baseline": 0.0,   "unit": "deg",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 3 }
+  },
+
+  "params_notes": [
+    "All 24 parameters map 1:1 onto the six verified UShape_* arrays. Access with set_array_variable(name, index, value); index i maps 1:1 to .mot slot i - PROVEN in the parent project. Do NOT use the 'try i, else i+1' fallback from optilib/v14: slots 4-5 hold stale values that break ordering.",
+    "UShape_OuterAngleOffset_Array is in DEGREES, not MDeg, and wraps mod 360. Proven: 0/360/720/1800/3600 give bit-identical results. Bounds here are deliberately narrow (+/-15 deg) because saliency DROPS steeply with angle offset in the parent project (SR 6.80 at 0 deg, 6.09 at -10 deg, 5.70 at -20 deg, 3.43 at -45 deg).",
+    "Upper bounds are OBSERVED limits from real solves in the parent project, not guesses. Outside them the FEA aborts in ~3 s.",
+    "The saliency direction is THICKER barriers: UShape_Thickness_Inner/Outer raised 5.1 -> 7.0 mm took SR 6.80 -> 6.99 with ripple IMPROVING 22.72 -> 21.46 %. That is the one axis where saliency and ripple agreed.",
+    "L2_Diameter max is 110 mm, not the naive back-iron limit: at 114 mm the solve aborts with 'L2 Outer Magnet Length exceeds available space'. In this Interior_UShape template the flux barrier and the PM pocket share the same cleared iron.",
+    "UShape_WebThickness_Array bounds are UNVERIFIED. Its documented meaning is only 'The web thickness of the U layer' and its response was never decodable. Observed: L3_Web 45 (baseline 63) aborts with 'Layer 3 Outer Angle Offset too large', so web thickness feeds into the barrier end-angle construction."
+  ],
+
+  "order_chains": [
+    ["L1_Diameter", "L2_Diameter"],
+    ["L2_Diameter", "L3_Diameter"],
+    ["L3_Diameter", "L4_Diameter"]
+  ],
+
+  "minimums": [
+    { "param": "L1_Diameter", "min": 74.0, "reason": "must clear the 70 mm shaft" },
+    { "param": "L1_Bridge_Thickness", "min": 0.8, "reason": "manufacturability, not stress: rotational hoop stress in a 188 mm rotor at 3000 rpm is ~2 MPa against a 320-460 MPa yield" }
+  ],
+
+  "maximums": [
+    { "param": "L4_Diameter", "max": 164.0, "reason": "OBSERVED: 165.5 aborts with 'L4 Outer Magnet Length exceeds available space'" },
+    { "param": "L2_Diameter", "max": 110.0, "reason": "OBSERVED: 114 aborts with 'L2 Outer Magnet Length exceeds available space'" }
+  ],
+
+  "locked": [
+    "Stator_Lam_Dia", "Stator_bore", "Slot_Number", "Tooth_Width",
+    "Slot_Depth", "Slot_Corner_Radius", "Tooth_Tip_Depth", "Slot_Opening",
+    "Tooth_Tip_Angle", "Sleeve_Thickness", "Liner_Thickness", "EWdg_Fill",
+    "Pole_Number", "Airgap", "Shaft_Dia", "RotorDiameter",
+    "Magnet_Layers", "MagnetThickness_Array", "MagnetBarWidth_Array",
+    "PeakCurrent", "RMSCurrent", "DCBusVoltage", "PhaseAdvance"
+  ],
+
+  "parent_project_findings": {
+    "baseline": { "T": 125.52, "eff": 98.26, "pf": 0.99664, "ripple": 22.72, "SR": 6.80 },
+    "highest_SR_found_in_parent": { "SR": 6.99, "T": 127.05, "ripple": 21.46, "change": "L2_Inner_Thickness 5.1 -> 7.0 mm" },
+    "saliency_ripple_correlation": "Pearson r = +0.89 over 13 parent candidates (excluding a degenerate -45 deg point). Saliency up, ripple up.",
+    "measured_hardware_SR": 3.45,
+    "model_SR": 6.80,
+    "warning": "The model is already ~2x the saliency of the real machine. Pushing SR higher moves further from hardware that can be built. Treat SR > ~7.5 as a paper result unless validated against the test machine."
+  },
+
+  "notes": "Base geometry is a byte copy of projects/37kw/models/37kw_with_holes.mot. Optimiser: projects/37kw_scratch is NOT reused - see this project's scratch/run_saliency_opt.py. All parent-project caveats carry over, in particular: the adaptive-template rotor cooling holes are absent from headless solves (Weight_Total_Rotor_Lam = 25.0944 kg proves it), the aborts are partly numerical rather than geometric, and results are not fixed-current because the drive iterates line current to meet the voltage limit."
+}

@@ -8,7 +8,18 @@ from __future__ import annotations
 
 from src.motor.spec import MachineSpec, load_active_spec
 
+try:  # Optional LangSmith nesting for non-LLM spans (no-op without langsmith).
+    from langsmith import traceable
+except Exception:  # pragma: no cover
+    def traceable(*dargs, **dkwargs):
+        def _wrap(fn):
+            return fn
+        if dargs and callable(dargs[0]) and len(dargs) == 1 and not dkwargs:
+            return dargs[0]
+        return _wrap
 
+
+@traceable(name="validate_parameters", run_type="chain")
 def validate_parameters(params: dict, spec: MachineSpec | None = None,
                         spec_path: str = "") -> dict:
     """Validate a candidate parameter dict against the active spec.

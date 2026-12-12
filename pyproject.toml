@@ -18,6 +18,7 @@ dependencies = [
     "langchain-openai>=0.3.0",
     "langgraph>=0.4.0,<2.0.0",
     "langchain-core>=0.3.0",
+    "langsmith>=0.3.0",
     "prompt_toolkit>=3.0",
     "rich>=13.0",
 ]
@@ -38,6 +39,8 @@ motorcad = [
     "ansys.motorcad.core",
     "numpy>=2.0",
 ]
+
+parameter-search = ["sqlite-vec>=0.1.6,<0.2", "fastembed>=0.9,<0.10", "PyYAML>=6"]
 
 [project.scripts]
 motor = "apps.cli.main:main"

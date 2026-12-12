@@ -16,7 +16,9 @@ from src.motor.spec import (
 
 
 def test_load_bundled_default():
-    spec = load_active_spec()
+    from src.motor.spec import bundled_default_path
+
+    spec = load_spec(bundled_default_path())
     assert spec.slug == "synrm_45kw"
     assert spec.machine_type == "SynRM"
     assert len(spec.params) == 12

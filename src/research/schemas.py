@@ -83,8 +83,13 @@ class ReportOutput(BaseModel):
 
     summary: str
     confidence: str  # "high" | "medium" | "low"
-    recommended_wiki_updates: list[str]
-    recommended_code_targets: list[str]
+    recommended_wiki_updates: list[str] = []
+    recommended_code_targets: list[str] = []
+    # Emitted by SYNTHESIZE_REPORT_TEMPLATE; previously stripped by
+    # validation (extra='ignore'), so claims never surfaced.
+    extracted_claims: list[str] = []
+    equations_or_constraints: list[str] = []
+    conflicts_or_uncertainties: list[str] = []
 
 
 REPORT_SCHEMA: dict = ReportOutput.model_json_schema()

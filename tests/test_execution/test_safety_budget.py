@@ -127,8 +127,9 @@ def test_ledger_hook_on_candidate_result(tmp_path, monkeypatch):
     assert out["status"] == "success"
     assert out.get("ledger", {}).get("logged") == 1
     assert out["ledger"].get("best_objective_this_run") is not None
+    from src.config.projects import get_active_slug
     from src.motor.ledger import load_ledger
 
-    rows = load_ledger("synrm_45kw", tmp_path)
+    rows = load_ledger(get_active_slug() or "synrm_45kw", tmp_path)
     assert len(rows) == 1
     assert rows[0]["params"] == {"L1_Diameter": 100}

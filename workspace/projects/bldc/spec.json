@@ -1,0 +1,129 @@
+{
+  "project": "bldc",
+  "slug": "bldc",
+  "machine_type": "BPM",
+  "description": "BLDC PM outrunner, 100 W / 24 V class. 14 poles / 12 slots, q = 12/(14*3) = 2/7 fractional-slot concentrated winding, star connected. Airgap diameter 44 mm (Armature_Diameter), 0.6 mm airgap, 20 mm stack. 14 x N52 surface magnets, 2 mm thick, 20 mm long, pole-arc/pole-pitch 0.794. Single-layer, 6 coils, 2 parallel paths, 40 turns/coil (Nph = 40), 1 strand AWG22 (0.6426 mm bare / 0.701 mm insulated), kw = 0.966. Stator and rotor M350-50A (0.5 mm), stacking factor 0.97. Design point 3000 rpm, 24 V DC bus, 5 A rms phase.",
+  "operating_point": {
+    "ShaftSpeed": 3000,
+    "SupplyVoltage": 24.0,
+    "DCBusVoltage": 24.0,
+    "RMSCurrent": 5.0,
+    "PeakCurrent": 7.0710678118654755,
+    "PhaseAdvance": 0.0,
+    "TorquePointsPerCycle": 60,
+    "TorqueNumberCycles": 2,
+    "TorqueCalculation": true
+  },
+  "targets": [
+    {
+      "key": "torque",
+      "label": "Rated shaft torque (Nm @ 3000 rpm, 100 W)",
+      "target": 0.3183,
+      "tol_pct": 20.0
+    },
+    {
+      "key": "output_power_kw",
+      "label": "Rated output power (kW)",
+      "target": 0.1,
+      "tol_pct": 20.0
+    },
+    {
+      "key": "efficiency_pct",
+      "label": "System efficiency (%)",
+      "min": 85.0
+    }
+  ],
+  "params": {
+    "Stator_Lam_Length": {
+      "min": 16.0,
+      "max": 28.0,
+      "baseline": 20.0,
+      "unit": "mm"
+    },
+    "Slot_Depth": {
+      "min": 9.0,
+      "max": 13.0,
+      "baseline": 10.5,
+      "unit": "mm"
+    },
+    "Tooth_Width": {
+      "min": 4.0,
+      "max": 6.5,
+      "baseline": 4.8,
+      "unit": "mm"
+    },
+    "Slot_Opening": {
+      "min": 1.0,
+      "max": 2.2,
+      "baseline": 1.5,
+      "unit": "mm"
+    },
+    "Airgap": {
+      "min": 0.4,
+      "max": 0.9,
+      "baseline": 0.6,
+      "unit": "mm"
+    },
+    "Magnet_Arc_[ED]": {
+      "min": 125.0,
+      "max": 175.0,
+      "baseline": 170.0,
+      "unit": "EDeg"
+    },
+    "Magnet_Thickness": {
+      "min": 2.0,
+      "max": 3.0,
+      "baseline": 2.0,
+      "unit": "mm"
+    },
+    "MagTurnsConductor": {
+      "min": 25.0,
+      "max": 55.0,
+      "baseline": 40.0,
+      "unit": "turns"
+    }
+  },
+  "order_chains": [],
+  "minimums": [
+    {
+      "param": "Airgap",
+      "min": 0.4,
+      "reason": "mechanical clearance for outrunner bell, magnet deflection and rotor band"
+    },
+    {
+      "param": "Slot_Opening",
+      "min": 1.0,
+      "reason": "cogging torque and slot-leakage rise steeply with slot opening; 2.2 mm was 0.19 x slot pitch"
+    }
+  ],
+  "maximums": [
+    {
+      "param": "Magnet_Arc_[ED]",
+      "max": 175.0,
+      "reason": "175 EDeg = alpha 0.972, just short of closing the inter-pole gap; the baseline 170 EDeg = alpha 0.944 gives a 10.0 mm magnet arc at the mid-radius"
+    },
+    {
+      "param": "MagTurnsConductor",
+      "max": 55.0,
+      "reason": "above this the back-EMF exceeds the 24 V bus before rated speed"
+    }
+  ],
+  "locked": [
+    "Slot_Number",
+    "Stator_Bore",
+    "Armature_Diameter",
+    "Magnet_Length",
+    "Rotor_Lam_Length",
+    "MagThrow",
+    "MagPhases",
+    "ParallelPaths",
+    "WindingLayers",
+    "Material_Magnet",
+    "Material_Stator_Lam_Tooth",
+    "Material_Rotor_Lam_Back_Iron",
+    "DCBusVoltage",
+    "SupplyVoltage",
+    "Shaft_Speed"
+  ],
+  "notes": "MACHINE IDENTITY: this spec now describes bldc2.mot. The previous spec (18N16P, 48 V, 550 W, 2200 rpm, Stator_Lam_Dia 100, 16 poles, PeakCurrent 15 A) described a DIFFERENT machine that no longer exists in this project - bldc.mot / best_so_far.mot / paper_hub_350w.mot and the contents of models/3d_models/ and models/*.stl are all from that old 100 mm-OUTER-diameter design and must not be mixed with bldc2.\n\nVERIFIED GEOMETRY (from the live model and bldc2_results.csv, cross-checked): 14P/12S; airgap diameter 44 mm; stack 20 mm; slot pitch at r=22 is 11.52 mm; pole pitch 9.875 mm; pole-arc/pole-pitch = Magnet_Arc_[ED]/180 = 0.794 (NOT /360).\n\nCROSS-CHECKS THAT PASS: cogging period 360/LCM(14,12) = 4.2857 deg = Motor-CAD value; cogging frequency 84 x 50 Hz = 4200 Hz; back-EMF phase rms 8.763 V back-solves to 0.146 mWb per pole against 0.141 mWb computed independently from B_gap; torque 1.5 x 7 x 5.63 mWb x 7.07 A = 0.418 Nm against 0.411 Nm reported; 3 x 25 x 0.103 = 7.72 W copper loss; magnet mass 8.62 x 2 x 20 x 14 = 36.2 g against 35.3 g reported.\n\nMAGNET ARC CONVENTION (proved exactly by scratch/90_verify_calculations.py, which reproduces the model's magnet mass to 0.00 %):\n    alpha = Magnet_Arc_[ED] / 180,  NOT / 360\n    pole pitch is measured at the MAGNET MID-RADIUS r_m = r_gap + g + t_m/2 = 23.6 mm\n    pole pitch at r_m = 10.5917 mm, so arc = alpha * 10.5917\n    baseline 170 EDeg -> alpha 0.94414 -> 10.00 mm arc. Thickness 2 mm, length 20 mm.\n    (Referencing the arc at the inner or outer magnet radius instead is out by 4.2 %.)\n\nNOTE ON THE POLE-COUNT LEVER: batch 2 (scratch/88) measured that 12s/14p is the BEST of the three pole counts for cogging on this machine - 0.0241 Nm (6.5 %) at 14 poles, 0.0679 Nm at 10, 0.3396 Nm at 8 - despite the literature preference for 12s/10p. Keep 14. Lowering the pole count also breaks the hard-coded [Magnetic_Winding] table (Motor-CAD warns 'Winding phasor angles are unbalanced between paths'), so it needs a rewind, not a parameter change.\n\nNOTE ON STACK LENGTH: increasing it does NOT reduce electrical frequency (f1 = P*n/120 has no stack term) and does NOT improve efficiency. Measured: 20 -> 26 mm raised stator iron loss 11.17 -> 13.98 W, proportional to length. Removed from the recommended levers.\n\nKNOWN LIMITATIONS - do not treat the model as validated until these are closed:\n(1) NO VALID THERMAL SOLUTION EXISTS. Batch 3 returned every node at ambient with TotalLoss = 0 because Tier 0 zeroed the Losses_At_RPM_Ref entries, which are the Thermal module's only load input. repair = feed the FEA loss breakdown back in at the reference speed; script scratch/92 does this.\n(2) Rotor magnet retention is unmodelled: Banding_Thickness = 0, Sleeve_Thickness = 0, Magnet_Separation = 0. CentrifugalForceCalc confirms the rotor LAMINATION is safe (safety factor ~556, max von Mises 0.549) but says nothing about magnet retention.\n(3) Rotor skew parameters are inert in Motor-CAD for this machine type (BPMOR / Surface_Parallel): results are bit-identical with and without them.\n(4) Coil cogging (Ce) is numerically unreliable - it moves 10 % on a mesh change alone and disagrees with Vw by ~70x. Quote Vw only.\n(5) Windage and friction loss are both 0 W (user input); budget 1-2 W.\n(6) Kv is 4.98 mV/rpm (LL rms): E_LL,rms = 14.94 V at 3000 rpm against 16.97 V available gives a no-load speed of ~3400 rpm, i.e. a usable band of only ~2400-3350 rpm at 24 V. CONFIRM the required speed range before locking MagTurnsConductor.\n(7) The enclosure in the model (Housing_Dia 140, Base_Length 300, Plate 350x350x23, Shaft_Height 80, plus encoder, commutator and brush sets) is unrelated to this motor and will corrupt any thermal run.\n(8) The DC/AC input power gap is unresolved: 24 V x 6.751 A = 162 W against 137 W AC input, 18 % unaccounted.\n\nSTALE FIELDS in bldc2.mot left over from the old machine - not used by the BPMOR geometry path, do not build to them: Stator_Lam_Dia = 100, RotorOuterDiameter = 54.2, Rotor_Diameter = 78, Stator_Pole_Number = 12, Rotor_Slots = 4, Shaft_Dia = 25, and the whole Comm_*/Brush_*/Enc_* set.\n\nDISCRETE DESIGN CANDIDATES (NOT in params - a continuous sweep would produce illegal machines): stator lamination 0.5 -> 0.35 mm should cut the 5.24 W tooth eddy loss to ~2.6 W and is currently the largest remaining efficiency win, but set_variable on Material_Stator_Lam_Tooth accepts ANY string without validating it, so the change must be PROVEN by a resistivity read-back before its result is trusted; Tooth_Width 5.2 / 5.6 to relieve the 2.14 T tooth-tip saturation.\n\nREFERENCES for the pole-arc and cogging statements: Zhu, Schofield & Howe (pole-arc/pole-pitch ~0.68 for minimum cogging); Zhu et al. 2007 (optimum skew = 360/LCM); AIP Advances 14/015127 and Portescap (LCM governs cogging); Bian & Bianchi, IEEE TEC 21(1) 2006 (2p = Q +- 2 family)."
+}

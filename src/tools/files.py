@@ -30,28 +30,17 @@ def is_delete_approval_required() -> bool:
 
 @tool
 def delete_file(path: str) -> str:
-    """Delete a regular file or an EMPTY directory, with human approval.
+    """Delete a file or EMPTY dir. ONLY sanctioned delete path (scripts can never delete). SERIAL.
 
-    This is the ONLY sanctioned way to delete a file in this repo.
-    Generated Motor-CAD scripts must never delete (safety scan bans it).
-
-    Scope: regular files (and symlinks) via Path.unlink(), empty
-    directories via Path.rmdir(). Refuses with status "error": empty
-    path, filesystem root/anchor, non-existent path, non-empty
-    directories. Full filesystem access is allowed — any absolute path
-    outside the repo is fine as long as it is not a root anchor and not
-    a non-empty directory.
-
-    EVERY call requires human approval via request_hitl_approval unless
-    DELETE_REQUIRE_APPROVAL is "0"/"false" (pre-approved headless run,
-    still logged). When the approval UI raises (no terminal) and the env
-    gate is not disabled, the call is rejected (no deletion).
+    Refuses: root anchor, missing path, non-empty dir. EVERY call needs human
+    approval unless DELETE_REQUIRE_APPROVAL=0 (headless, still logged);
+    no-terminal without the env gate = rejected.
 
     Args:
-        path: Path of the file or empty directory to delete.
+        path: File or empty directory to delete.
 
     Returns:
-        JSON string with status "success" | "error" | "rejected".
+        JSON {status success|error|rejected, path}.
     """
     if not path or not str(path).strip():
         return json.dumps(

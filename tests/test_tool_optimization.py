@@ -18,10 +18,16 @@ EXPECTED_TOOL_ORDER = [
     "validate_motor_params",
     "score_motor_result",
     "batch_validate_params",
+    "batch_score_results",
+    "search_motorcad_parameters",
+    "search_motorcad_parameters_many",
     "wiki_search_many",
     "research_subgraph",
     "tavily_search",
     "wiki_tool",
+    "ingest_paper_to_wiki",
+    "record_project_note",
+    "recall_project_notes",
 ]
 
 

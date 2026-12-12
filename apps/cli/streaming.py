@@ -22,11 +22,23 @@ from src.config import settings
 
 def _build_config(session: Any) -> dict:
     """LangGraph config with a stable thread_id so the checkpointer persists
-    tool results across turns (the agent stops re-searching/re-reading)."""
-    config: dict = {"configurable": {"thread_id": session.id}}
-    _limit = settings.get_recursion_limit()
-    if _limit is not None:
-        config["recursion_limit"] = _limit
+    tool results across turns (the agent stops re-searching/re-reading).
+
+    Tags + metadata + run_name flow into LangSmith on every invocation
+    (end-to-end tracing when LANGSMITH_TRACING=true). thread_id is duplicated
+    into run metadata — required for the LangSmith Threads/Turns view
+    (see langsmith/view-traces).
+    """
+    from src.agent.tracing import invocation_metadata, invocation_tags
+
+    thread_id = getattr(session, "id", "default") or "default"
+    config: dict = {
+        "configurable": {"thread_id": thread_id},
+        "tags": invocation_tags(),
+        "metadata": invocation_metadata(thread_id),
+        "run_name": f"motor-deepagent:{thread_id}",
+    }
+    config["recursion_limit"] = settings.get_recursion_limit()
     return config
 
 
@@ -64,7 +76,9 @@ async def _listen_keys(cli: Any, console: Console) -> None:
                 await asyncio.sleep(0.1)
                 if msvcrt.kbhit():
                     ch = msvcrt.getch()
-                    if ch in (b"\x0f", b"o", b"O"):
+                    # Only Ctrl+O (0x0F). Plain "o"/"O" must never toggle —
+                    # the poller shares the terminal and would swallow keystrokes.
+                    if ch == b"\x0f":
                         cli.expanded_view = not cli.expanded_view
                         status_str = "ENABLED" if cli.expanded_view else "DISABLED"
                         console.print(f"\n  [cyan][INFO] Tool Call Details View toggled mid-execution: [bold]{status_str}[/bold] (Ctrl+O)[/cyan]\n")
@@ -75,7 +89,8 @@ async def _listen_keys(cli: Any, console: Console) -> None:
                 dr, _, _ = select.select([sys.stdin], [], [], 0)
                 if dr:
                     ch = sys.stdin.read(1)
-                    if ch in ("\x0f", "o", "O"):
+                    # Only Ctrl+O (0x0F) — see Windows branch above.
+                    if ch == "\x0f":
                         cli.expanded_view = not cli.expanded_view
                         status_str = "ENABLED" if cli.expanded_view else "DISABLED"
                         console.print(f"\n  [cyan][INFO] Tool Call Details View toggled mid-execution: [bold]{status_str}[/bold] (Ctrl+O)[/cyan]\n")
@@ -151,6 +166,20 @@ async def _astream(
     spinner = render_thinking_start(console)
     first_token = True
     tool_start_times: dict[str, float] = {}
+    # Throttle markdown re-renders: rebuilding the full markdown renderable
+    # on EVERY token is O(n^2) for long answers. Update at most every 0.4 s
+    # (or on tool events / completion) instead.
+    import time as _time
+
+    _last_render = 0.0
+    _RENDER_MIN_INTERVAL_S = 0.4
+
+    def _maybe_render(force: bool = False) -> None:
+        nonlocal _last_render
+        now = _time.monotonic()
+        if force or (now - _last_render) >= _RENDER_MIN_INTERVAL_S:
+            live.update(_build_live_renderable(session, collected, model_name=model_name, expanded=get_is_expanded(), width=console.width))
+            _last_render = now
 
     def get_is_expanded() -> bool:
         if callable(expanded):
@@ -170,61 +199,67 @@ async def _astream(
 
     # Checkpointed thread: send only the new query; prior turns (incl. tool
     # results) are restored by the checkpointer via thread_id.
+    # tracing_context() pins the LangSmith project/tags per turn so a runtime
+    # LANGSMITH_PROJECT change applies without restarting the CLI.
+    from src.agent.tracing import invocation_metadata, invocation_tags, tracing_context
+
     config = _build_config(session)
     key_listener = asyncio.create_task(_listen_keys(cli, live.console))
 
     try:
-        async for event in agent.astream_events(
-            {"messages": [HumanMessage(content=query)]},
-            config=config,
-            version="v2",
-        ):
-            kind = event.get("event", "")
+        with tracing_context(tags=invocation_tags(),
+                             metadata=invocation_metadata(getattr(session, "id", "default") or "default")):
+            async for event in agent.astream_events(
+                {"messages": [HumanMessage(content=query)]},
+                config=config,
+                version="v2",
+            ):
+                kind = event.get("event", "")
 
-            if kind == "on_chat_model_stream":
-                chunk = event["data"]["chunk"]
-                if chunk.content:
+                if kind == "on_chat_model_stream":
+                    chunk = event["data"]["chunk"]
+                    if chunk.content:
+                        if first_token:
+                            render_thinking_stop(spinner)
+                            first_token = False
+                        collected.append(chunk.content)
+                        _maybe_render()
+
+                elif kind == "on_tool_start":
                     if first_token:
                         render_thinking_stop(spinner)
                         first_token = False
-                    collected.append(chunk.content)
+                    t_name = event.get("name", "tool")
+                    t_input = event.get("data", {}).get("input")
+                    t_id = event.get("run_id", t_name)
+                    if t_name == "write_todos" and isinstance(t_input, dict):
+                        # Built-in todo tool rewrites the whole list — mirror live.
+                        _sync_session_todos(session, t_input.get("todos"))
+                    is_exp = get_is_expanded()
+                    start_t = render_tool_start(live.console, t_name, tool_input=t_input, expanded=is_exp)
+                    tool_start_times[t_id] = start_t
+                    live.update(_build_live_renderable(session, collected, model_name=model_name, expanded=get_is_expanded(), active_tool=t_name, width=console.width))
+
+                elif kind == "on_tool_end":
+                    t_name = event.get("name", "tool")
+                    t_output = event.get("data", {}).get("output")
+                    t_id = event.get("run_id", t_name)
+                    start_t = tool_start_times.pop(t_id, None)
+                    status = "error" if event.get("data", {}).get("error") else "done"
+                    is_exp = get_is_expanded()
+                    render_tool_end(
+                        live.console,
+                        t_name,
+                        tool_output=t_output,
+                        status=status,
+                        expanded=is_exp,
+                        start_time=start_t,
+                    )
+                    if t_name == "write_todos" and session.get_todos():
+                        todos_card = format_todos_panel(session.get_todos(), width=console.width - 4)
+                        if todos_card:
+                            live.console.print(f"  [bold cyan][TODO UPDATED mid-session][/bold cyan]\n{todos_card}\n")
                     live.update(_build_live_renderable(session, collected, model_name=model_name, expanded=get_is_expanded(), width=console.width))
-
-            elif kind == "on_tool_start":
-                if first_token:
-                    render_thinking_stop(spinner)
-                    first_token = False
-                t_name = event.get("name", "tool")
-                t_input = event.get("data", {}).get("input")
-                t_id = event.get("run_id", t_name)
-                if t_name == "write_todos" and isinstance(t_input, dict):
-                    # Built-in todo tool rewrites the whole list — mirror live.
-                    _sync_session_todos(session, t_input.get("todos"))
-                is_exp = get_is_expanded()
-                start_t = render_tool_start(live.console, t_name, tool_input=t_input, expanded=is_exp)
-                tool_start_times[t_id] = start_t
-                live.update(_build_live_renderable(session, collected, model_name=model_name, expanded=get_is_expanded(), active_tool=t_name, width=console.width))
-
-            elif kind == "on_tool_end":
-                t_name = event.get("name", "tool")
-                t_output = event.get("data", {}).get("output")
-                t_id = event.get("run_id", t_name)
-                start_t = tool_start_times.pop(t_id, None)
-                status = "error" if event.get("data", {}).get("error") else "done"
-                is_exp = get_is_expanded()
-                render_tool_end(
-                    live.console,
-                    t_name,
-                    tool_output=t_output,
-                    status=status,
-                    expanded=is_exp,
-                    start_time=start_t,
-                )
-                if t_name == "write_todos" and session.get_todos():
-                    todos_card = format_todos_panel(session.get_todos(), width=console.width - 4)
-                    if todos_card:
-                        live.console.print(f"  [bold cyan][TODO UPDATED mid-session][/bold cyan]\n{todos_card}\n")
-                live.update(_build_live_renderable(session, collected, model_name=model_name, expanded=get_is_expanded(), width=console.width))
 
     except (KeyboardInterrupt, asyncio.CancelledError):
         if first_token:
@@ -308,7 +343,11 @@ def stream_response(
     cli: Any = None,
 ) -> None:
     """Sync wrapper — runs the async stream in the event loop with interrupt preservation."""
+    from src.agent.tracing import invocation_metadata, invocation_tags, tracing_context
+
     config = _build_config(session)
+    _trace_tags = invocation_tags()
+    _trace_meta = invocation_metadata(getattr(session, "id", "default") or "default")
 
     try:
         loop = asyncio.get_running_loop()
@@ -326,10 +365,11 @@ def stream_response(
                 console=console,
                 refresh_per_second=4,
             ):
-                result = agent.invoke(
-                    {"messages": [HumanMessage(content=query)]},
-                    config=config,
-                )
+                with tracing_context(tags=_trace_tags, metadata=_trace_meta):
+                    result = agent.invoke(
+                        {"messages": [HumanMessage(content=query)]},
+                        config=config,
+                    )
             content = result["messages"][-1].content
             _sync_session_todos(session, result.get("todos"))
             render_assistant_header(console)
@@ -355,10 +395,11 @@ def stream_response(
                     console=console,
                     refresh_per_second=4,
                 ):
-                    result = agent.invoke(
-                        {"messages": [HumanMessage(content=query)]},
-                        config=config,
-                    )
+                    with tracing_context(tags=_trace_tags, metadata=_trace_meta):
+                        result = agent.invoke(
+                            {"messages": [HumanMessage(content=query)]},
+                            config=config,
+                        )
                 content = result["messages"][-1].content
                 _sync_session_todos(session, result.get("todos"))
                 render_assistant_header(console)

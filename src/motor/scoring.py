@@ -7,8 +7,32 @@ checks every spec target. Lower objective is better.
 from __future__ import annotations
 
 import math
+import os
 
 from src.motor.spec import MachineSpec, load_active_spec
+
+
+def auto_score_enabled() -> bool:
+    """Whether solves are scored automatically (ledger + agent prompt policy).
+
+    Default ON (current behavior). Set ``MOTOR_AUTO_SCORE=0`` (or
+    ``false``/``no``/``off``) to log runs UNSCORED and score only on demand
+    via ``score_motor_result`` / ``batch_score_results`` — cheaper when
+    building or iterating without needing spec compliance each time.
+    Toggle live in the CLI with ``/score on|off``. Read fresh on every call
+    so session toggles apply without a restart.
+    """
+    return os.getenv("MOTOR_AUTO_SCORE", "1").strip().lower() not in ("0", "false", "no", "off")
+
+try:  # Optional LangSmith nesting for non-LLM spans (no-op without langsmith).
+    from langsmith import traceable
+except Exception:  # pragma: no cover
+    def traceable(*dargs, **dkwargs):
+        def _wrap(fn):
+            return fn
+        if dargs and callable(dargs[0]) and len(dargs) == 1 and not dkwargs:
+            return dargs[0]
+        return _wrap
 
 
 def derive_metrics(results: dict, speed_rpm: float) -> dict:
@@ -28,6 +52,7 @@ def derive_metrics(results: dict, speed_rpm: float) -> dict:
     return metrics
 
 
+@traceable(name="score_candidate", run_type="chain")
 def score_candidate(results: dict, spec: MachineSpec | None = None,
                     spec_path: str = "") -> dict:
     """Score a result dict against spec targets.
@@ -42,12 +67,20 @@ def score_candidate(results: dict, spec: MachineSpec | None = None,
         return {"objective": float("inf"), "checks": [], "all_passed": False,
                 "error": "results must be an object"}
 
-    speed = results.get("speed_rpm", spec.operating_point.get("Shaft_Speed_[RPM]", 3000))
+    default_speed = spec.operating_point.get("Shaft_Speed_[RPM]", 3000)
+    speed = results.get("speed_rpm", default_speed)
+    speed_from_default = "speed_rpm" not in results
     try:
         speed = float(speed)
     except (TypeError, ValueError):
         speed = 3000.0
+        speed_from_default = True
     metrics = derive_metrics(results, speed)
+    # Transparency: callers can see which speed powered derived metrics
+    # instead of silently assuming 3000 RPM for non-SynRM projects.
+    metrics.setdefault("speed_rpm", speed)
+    metrics["speed_rpm_used"] = speed
+    metrics["speed_rpm_from_default"] = speed_from_default
 
     objective = 0.0
     checks: list[dict] = []

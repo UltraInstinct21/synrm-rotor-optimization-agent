@@ -29,7 +29,7 @@ In a SynRM, torque is produced by the tendency of the rotor to align its minimum
 
 - **Reducing q-axis inductance (Lq)**: Air gaps force flux to take longer, more resistive paths
 - **Maintaining d-axis inductance (Ld)**: Ferromagnetic material provides low-reluctance paths for d-axis flux
-- **Maximizing saliency ratio**: ζ = Ld/Lq, which directly impacts torque and power factor
+- **Maximizing saliency ratio**: defined as $\zeta = L_{\max}/L_{\min} > 1$ — in the standard SynRM convention where $L_d > L_q$, $\zeta = L_d/L_q$; in the Motor-CAD / PMaSynRM convention where $L_q > L_d$ (see `workspace/wiki/log.md`), $\zeta = L_q/L_d$ so that $\zeta > 1$ always holds. Higher saliency directly improves reluctance torque and (for magnet-free SynRM) power factor.
 
 The saliency ratio is critical for motor performance. Higher saliency leads to better torque capability and improved power factor as shown in [[power-factor-equation]].
 
@@ -121,11 +121,11 @@ T = (3/2)(P/2)(Ld - Lq) * id * iq
 Flux barriers directly affect (Ld - Lq) term.
 
 ### Power Factor
-From [[power-factor-equation]]:
+From [[power-factor-equation]] (magnet-free pure SynRM only):
 ```
 PF_max = (ζ - 1) / (ζ + 1)
 ```
-Where ζ = Ld/Lq. Higher saliency from better barriers improves PF.
+Where $\zeta = L_{\max}/L_{\min} > 1$ ($L_d/L_q$ when $L_d > L_q$, or $L_q/L_d$ in Motor-CAD's PMaSynRM axis convention where $L_q > L_d$). Note: this classical ceiling applies **only to magnet-free SynRM**; in a PMaSynRM, magnet flux linkage raises power factor above this bound (see `workspace/wiki/log.md` and [[research/topic_surveys/37kw_barrier_optimization]]).
 
 ### Efficiency
 - Reduced copper losses from higher torque per ampere
@@ -149,11 +149,16 @@ Where ζ = Ld/Lq. Higher saliency from better barriers improves PF.
 ## Related Pages
 
 - [[synrm-topology]] - Motor topology and operating principles
-- [[saliency-ratio]] - Definition and importance of Ld/Lq ratio
+- [[saliency-ratio]] - Definition and importance of saliency ratio
 - [[torque-equation]] - Mathematical relationship for torque production
 - [[rotor-barrier-design]] - Detailed design guidelines and optimization
 - [[power-factor-equation]] - Relationship between saliency and power factor
 - [[mtpa-control]] - Control strategies for optimal performance
+- [[motorcad/ushape-flux-barrier-arrays]] - Verified Motor-CAD `UShape_*` flux-barrier array mappings
+- [[papers/bianchi-2016-fast-synthesis-pmarel]] - Fast analytical synthesis of PMaSynRM barriers
+- [[papers/korman-2020-topology-optimization-synrm]] - Topology optimization of SynRM barriers
+- [[papers/orlova-2015-metamodel-synrm]] - Metamodel-based SynRM rotor barrier study
+- [[papers/nagarkar-optimized-rotor-synrm]] - Optimized rotor barrier geometry for SynRM
 
 ## Tags
 

@@ -18,19 +18,28 @@ SESSION_DIR = Path.home() / ".motor-deepagent" / "sessions"
 
 
 def _sweep_old_scratch(max_age_days: int = 7) -> None:
-    """Delete generated sim scripts older than a week (best-effort)."""
+    """Delete generated sim scripts older than a week (best-effort).
+
+    Covers the legacy workspace/scratch/ dir AND each active-project
+    scratch dir (workspace/projects/<slug>/scratch/), which is where
+    execution.py actually writes new scripts.
+    """
     import time
 
-    scratch = Path(__file__).resolve().parents[2] / "workspace" / "scratch"
-    if not scratch.is_dir():
-        return
+    roots = [Path(__file__).resolve().parents[2] / "workspace" / "scratch"]
+    projects_root = Path(__file__).resolve().parents[2] / "workspace" / "projects"
+    if projects_root.is_dir():
+        roots.extend(p for p in projects_root.iterdir() if p.is_dir() for p in [p / "scratch"] if p.is_dir())
     cutoff = time.time() - max_age_days * 86400
-    for f in scratch.glob("*.py"):
-        try:
-            if f.stat().st_mtime < cutoff:
-                f.unlink()
-        except OSError:
-            pass
+    for scratch in roots:
+        if not scratch.is_dir():
+            continue
+        for f in scratch.glob("*.py"):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
 
 
 class MotorCLI:

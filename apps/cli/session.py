@@ -40,7 +40,8 @@ class Session:
 
     def add_todo(self, task: str, status: str = "pending") -> dict:
         """Add a new TODO item to session."""
-        todo_id = len(self.todos) + 1
+        existing = [int(t["id"]) for t in self.todos if str(t.get("id", "")).isdigit()]
+        todo_id = (max(existing) + 1) if existing else 1
         item = {"id": str(todo_id), "task": task.strip(), "status": status}
         self.todos.append(item)
         if self.path is not None:
@@ -157,16 +158,28 @@ class SessionStore:
         return [Session.load(f) for f in files[:limit]]
 
     def load_session(self, session_id: str) -> Session | None:
-        """Load a session by its ID (first 8 chars of UUID)."""
+        """Load a session by its ID (exact match or unique prefix)."""
         path = self.directory / f"{session_id}.json"
         if path.exists():
             return Session.load(path)
+        # Prefix match: `/session load <first-8-chars>` as documented.
+        candidates = sorted(self.directory.glob(f"{session_id}*.json"))
+        if len(candidates) == 1:
+            return Session.load(candidates[0])
+        if len(candidates) > 1:
+            # Ambiguous prefix — return most recently modified.
+            candidates.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+            return Session.load(candidates[0])
         return None
 
     def delete_session(self, session_id: str) -> bool:
-        """Delete a session file by ID."""
+        """Delete a session file by ID (exact match or unique prefix)."""
         path = self.directory / f"{session_id}.json"
         if path.exists():
             path.unlink()
+            return True
+        candidates = list(self.directory.glob(f"{session_id}*.json"))
+        if len(candidates) == 1:
+            candidates[0].unlink()
             return True
         return False

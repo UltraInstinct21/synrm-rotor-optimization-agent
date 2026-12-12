@@ -591,23 +591,67 @@ def cmd_project(cli: MotorCLI, args: str) -> None:  # noqa: ANN001
 
 @command("budget", "Show Motor-CAD solve budget and breaker state (reset)", "Config")
 def cmd_budget(cli: MotorCLI, args: str) -> None:  # noqa: ANN001
-    from src.tools.execution import get_budget_status, reset_execution_budget
+    from src.tools.execution import get_budget_status, get_execution_metrics, reset_execution_budget
 
     if (args or "").strip().lower() == "reset":
         status = reset_execution_budget()
         cli.console.print("  [bold green]Solve budget reset.[/bold green]")
     else:
         status = get_budget_status()
+    try:
+        metrics = get_execution_metrics()
+    except Exception:
+        metrics = {"calls": 0, "total_duration_ms": 0, "avg_duration_ms": 0, "busy_count": 0}
     table = Table.grid(padding=(0, 2))
     table.add_column(style="bold cyan")
     table.add_column(style="white")
     table.add_row("Solves used:", f"{status['solves_used']}/{status['solves_limit']} ({status['solves_remaining']} remaining)")
     table.add_row("Consecutive failures:", f"{status['consecutive_failures']}/{status['failure_limit']}")
+    table.add_row("Tool calls:", f"{metrics['calls']} (avg {metrics['avg_duration_ms']:.0f} ms, busy {metrics['busy_count']})")
     panel = Panel(table, title="[bold bright_cyan][BUDGET] Motor-CAD Execution[/bold bright_cyan]",
                   border_style="cyan", padding=(1, 2))
     cli.console.print()
     cli.console.print(panel)
     cli.console.print("  [dim]Reset counters: /budget reset | Limits via $MOTORCAD_MAX_SOLVES / $MOTORCAD_MAX_CONSECUTIVE_FAILURES[/dim]\n")
+
+
+@command("score", "Show auto-scoring policy (on|off) — score every solve vs on-demand", "Config")
+def cmd_score(cli: MotorCLI, args: str) -> None:  # noqa: ANN001
+    from src.motor.scoring import auto_score_enabled
+
+    raw = (args or "").strip().lower()
+    if raw in ("on", "1", "true", "yes"):
+        os.environ["MOTOR_AUTO_SCORE"] = "1"
+        cli._agent = None  # Force rebuild on next query (scoring policy is baked into the prompt)
+        cli.console.print(
+            "  [bold green]Auto-scoring ON.[/bold green]  "
+            "[dim](Every solve is scored; ledger objectives drive Phase-2 refinement. Agent re-initializes on next query.)[/dim]"
+        )
+        return
+    if raw in ("off", "0", "false", "no"):
+        os.environ["MOTOR_AUTO_SCORE"] = "0"
+        cli._agent = None  # Force rebuild on next query
+        cli.console.print(
+            "  [bold green]Auto-scoring OFF.[/bold green]  "
+            "[dim](Runs log UNSCORED — cheaper while building/iterating. Score on demand with "
+            "score_motor_result, or re-enable for optimization. Agent re-initializes on next query.)[/dim]"
+        )
+        return
+    if raw:
+        cli.console.print("  [yellow]Usage: /score [on|off][/yellow]")
+        return
+    state = "ON" if auto_score_enabled() else "OFF"
+    table = Table.grid(padding=(0, 2))
+    table.add_column(style="bold cyan")
+    table.add_column(style="white")
+    table.add_row("Auto-scoring:", f"[bold]{state}[/bold] ($MOTOR_AUTO_SCORE)")
+    table.add_row("ON:", "every solve scored; ledger objectives enable best-so-far + Phase-2 convergence")
+    table.add_row("OFF:", "runs logged unscored; score on demand via score_motor_result / batch_score_results")
+    panel = Panel(table, title="[bold bright_cyan][SCORE] Spec Scoring Policy[/bold bright_cyan]",
+                  border_style="cyan", padding=(1, 2))
+    cli.console.print()
+    cli.console.print(panel)
+    cli.console.print("  [dim]Toggle: /score on|off | Persist via $MOTOR_AUTO_SCORE in .env[/dim]\n")
 
 
 @command("preflight", "Re-run startup environment checks", "General")

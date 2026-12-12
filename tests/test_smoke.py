@@ -40,7 +40,15 @@ def test_agent_factory():
     assert "tavily_search" in names
     assert "wiki_tool" in names
     assert "delete_file" in names
-    assert len(names) == 9
+    assert "batch_validate_params" in names
+    assert "batch_score_results" in names
+    assert "search_motorcad_parameters" in names
+    assert "search_motorcad_parameters_many" in names
+    assert "wiki_search_many" in names
+    assert "ingest_paper_to_wiki" in names
+    assert "record_project_note" in names
+    assert "recall_project_notes" in names
+    assert len(names) == 17
     assert "write_todos" not in names
     assert "update_todo_status" not in names
 

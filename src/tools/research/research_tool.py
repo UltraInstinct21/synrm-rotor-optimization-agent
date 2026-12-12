@@ -6,6 +6,10 @@ import json
 from langchain_core.tools import tool
 
 _MAX_REPORT_CHARS = 12000
+# Repeat research questions in one session skip 2 LLM calls via this TTL cache.
+_RESEARCH_CACHE: dict = {}
+_RESEARCH_CACHE_TTL_S = 600.0
+_RESEARCH_CACHE_MAX = 64
 # Must match the actual report dict keys produced by synthesize_research_report.
 _TRUNCATABLE_LIST_KEYS = (
     "sources",
@@ -38,20 +42,15 @@ def _truncate_report(result: dict) -> str:
 
 @tool
 async def research_subgraph(question: str) -> str:
-    """Synthesize a LOCAL-only technical answer from workspace/wiki (no web).
+    """LOCAL-only synthesis over SEVERAL wiki docs (no web). Single fact -> wiki_tool; web -> tavily_search.
 
-    Use ONLY for genuine multi-source questions that need combining SEVERAL
-    wiki documents (e.g. barrier geometry + constraints + workflow). For a
-    single fact or parameter name use `wiki_tool(action="search")`; for web /
-    up-to-date info use `tavily_search`.
+    Repeats served from cache (no extra LLM calls).
 
     Args:
-        question: Research question (non-empty). Be specific; include exact
-            parameter names when relevant.
+        question: Specific question (include exact parameter names if relevant).
 
     Returns:
-        Truncated JSON research report (summary, claims, equations, conflicts,
-        confidence, sources).
+        Truncated JSON {summary, claims, equations, conflicts, confidence, sources}.
     """
     from src.research.graph import run_research
 
@@ -61,9 +60,20 @@ async def research_subgraph(question: str) -> str:
             "error": "Question parameter cannot be empty.",
         }, indent=2)
 
+    import time as _time
+
+    key = question.strip().lower()
+    entry = _RESEARCH_CACHE.get(key)
+    if entry and (_time.time() - entry[0]) < _RESEARCH_CACHE_TTL_S:
+        return entry[1]
     try:
         result = await run_research(question)
-        return _truncate_report(result if isinstance(result, dict) else {"report": result})
+        payload = _truncate_report(result if isinstance(result, dict) else {"report": result})
+        if len(_RESEARCH_CACHE) >= _RESEARCH_CACHE_MAX:
+            oldest = min(_RESEARCH_CACHE, key=lambda k: _RESEARCH_CACHE[k][0])
+            _RESEARCH_CACHE.pop(oldest, None)
+        _RESEARCH_CACHE[key] = (_time.time(), payload)
+        return payload
     except Exception as e:
         return json.dumps({
             "status": "error",
@@ -72,4 +82,9 @@ async def research_subgraph(question: str) -> str:
         }, indent=2)
 
 
-__all__ = ["research_subgraph"]
+def clear_research_cache() -> None:
+    """Drop cached research reports (call after the wiki changes)."""
+    _RESEARCH_CACHE.clear()
+
+
+__all__ = ["research_subgraph", "clear_research_cache"]

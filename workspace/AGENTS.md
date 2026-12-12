@@ -566,6 +566,10 @@ All MotorCAD and PyMotorCAD knowledge.
 
 This must be treated as a **first-class knowledge area**, not just a miscellaneous docs folder.
 
+Exact Motor-CAD parameter discovery and verification go through the local parameter RAG
+(`search_motorcad_parameters`, batch via `search_motorcad_parameters_many`); never
+guess a parameter name or scan raw parameter sheets via generic wiki search.
+
 ### Subfolders
 
 #### `motorcad/overview/`
@@ -655,6 +659,14 @@ This stores AI-generated research knowledge, **not raw PDFs**.
 
 One page per research paper.
 
+Paper ingestion starts from the immutable `raw/` file (never edit it). Use a stable
+paper identity (DOI or source fingerprint) so re-ingesting the same paper updates its
+page without duplicating claims. Anchor technical claims to a page, equation, figure,
+or table; search existing concept pages using the paper's terminology and synonyms,
+and reuse the page whose definition and assumptions fit; create a concept page only
+for a genuinely distinct concept. Verify any Motor-CAD parameter mappings via
+parameter RAG (`search_motorcad_parameters`).
+
 #### `research/textbooks/`
 
 Summaries of textbook chapters or sections.
@@ -719,6 +731,10 @@ projects/
     ├── decisions.md
     └── report.md
 ```
+
+Durable project notes live under `workspace/wiki/projects/<slug>/`, keyed by stable
+run or decision references, link back to the project's `spec.json` / `ledger.jsonl` /
+artifacts, and recall is isolated by the active project slug.
 
 ---
 

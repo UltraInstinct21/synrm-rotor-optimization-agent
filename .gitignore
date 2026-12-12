@@ -5,6 +5,7 @@ __pycache__/
 *.so
 .env
 .env.local
+.venv/
 venv/
 env/
 ENV/
@@ -64,8 +65,9 @@ workspace/raw/*
 !workspace/research_cache/.gitkeep
 !workspace/raw/.gitkeep
 
-# ─── Per-project generated scripts & ledgers (never commit) ──────────────────
+# ─── Per-project generated scripts, models & ledgers (never commit) ──────────
 workspace/projects/*/scratch/
+workspace/projects/*/models/
 workspace/projects/*/ledger.jsonl
 
 # ─── Motor-CAD FEA result files (regenerated every solve) ────────────────────
@@ -84,6 +86,8 @@ workspace/wiki/raw/
 # ─── CLI Sessions & History ────────────────────────────────────────────────────
 .session/
 .motor-deepagent/
+.langgraph_api/
+conversation_history/
 .input_history
 resp_dump.json
 
@@ -96,6 +100,7 @@ Thumbs.db
 
 # ─── MCP / Superpowers (local tool configs) ────────────────────────────────────
 .superpowers/
+opencode.json
 
 # ——— Video source files (GIF previews are committed instead) ——————————————————
 assets/*.mp4

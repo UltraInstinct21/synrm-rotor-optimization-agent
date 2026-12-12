@@ -50,20 +50,16 @@ def tavily_search(
     max_results: int = 5,
     topic: str = "general",
 ) -> str:
-    """Search the WEB for external / up-to-date info (IEEE, benchmarks, news, general Q&A).
+    """WEB search for external/up-to-date info. NOT for local knowledge (wiki_tool/research_subgraph).
 
-    Do NOT use for local project knowledge: single Motor-CAD facts go to
-    `wiki_tool(action="search")`; multi-doc local synthesis goes to
-    `research_subgraph`. Web search needs human approval per call unless the
-    session enabled auto-approve (/hitl off or A[l]ways).
+    Needs human approval per call unless auto-approved (/hitl off).
 
     Args:
-        query: Search query string for the web (non-empty, max ~500 chars).
-        max_results: Maximum results to return (clamped 1-10, default 5).
-        topic: Search topic category ('general' or 'news').
+        query: Web query (non-empty, ~500 chars max).
+        max_results: 1-10 (default 5). topic: 'general' or 'news'.
 
     Returns:
-        JSON string containing search results (title, url, snippet) or HITL rejection notice.
+        JSON {status, query, results[{title, url, snippet}]} or rejection.
     """
     if not query or not query.strip():
         return json.dumps({"status": "error", "error": "query parameter cannot be empty."}, indent=2)
