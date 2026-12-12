@@ -30,6 +30,12 @@ Workflow contract (read before calling):
   ``score_motor_result`` AFTER solving, save a checkpoint before mutating
   geometry, and read ALL result variables immediately after the solve and
   BEFORE mutating geometry for the next candidate.
+- Generated scripts MUST NOT hardcode spec numbers: no literal torque/power/
+  efficiency/power-factor targets, tolerances, or operating-point values from
+  docs, wiki, examples, or another project. Load the active project's
+  spec.json at runtime (json.load), derive everything from that dict, and
+  print a SPEC REFERENCE header (project, slug, spec path, targets compared
+  against) before any comparison table.
 - Prefer the 1-turn shortcut ``execute_generated_motorcad_code`` for a single
   attempt. For multi-step sweeps, use named files: ``create_run_file`` once,
   then ``edit_file`` + ``execute_run_file`` to iterate without regenerating.
@@ -126,6 +132,10 @@ _STDOUT_HEAD = 1000
 TOOL_PARALLEL_SAFE = frozenset({
     "validate_motor_params",
     "score_motor_result",
+    "search_motorcad_parameters",
+    "search_motorcad_parameters_many",
+    "wiki_read_tool",
+    "recall_project_notes",
     "wiki_tool",
     "read_file",
     "glob",
@@ -277,6 +287,10 @@ _SAFETY_PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"\beval\s*\("), "dynamic code exec via eval"),
     (re.compile(r"\bexec\s*\("), "dynamic code exec via exec"),
     (re.compile(r"__import__\s*\("), "dynamic import via __import__"),
+    (re.compile(r"\bimportlib\b"), "dynamic import via importlib"),
+    (re.compile(r"\bctypes\b"), "native code via ctypes"),
+    (re.compile(r"\.\s*(unlink|rmdir)\s*\("), "destructive filesystem op via pathlib"),
+    (re.compile(r"\basyncio\s*\.\s*create_subprocess"), "process spawning via asyncio"),
 ]
 
 
@@ -357,7 +371,7 @@ def _ledger_hook(stdout: str, script_path: str, status: str) -> dict | None:
         if not matches:
             return None
         from src.motor.ledger import log_candidate
-        from src.motor.scoring import score_candidate
+        from src.motor.scoring import auto_score_enabled, score_candidate
         from src.motor.spec import load_active_spec
 
         try:
@@ -366,6 +380,7 @@ def _ledger_hook(stdout: str, script_path: str, status: str) -> dict | None:
             slug = spec.slug
         except Exception:
             spec, project, slug = None, "unknown", "default"
+        scoring_on = auto_score_enabled()
         logged = 0
         objectives: list[float] = []
         last_path = ""
@@ -379,14 +394,17 @@ def _ledger_hook(stdout: str, script_path: str, status: str) -> dict | None:
             entry.setdefault("script_path", script_path)
             entry.setdefault("status", status)
             params, results = entry.get("params"), entry.get("results")
-            if spec is not None and isinstance(params, dict) and isinstance(results, dict):
+            if scoring_on and spec is not None and isinstance(params, dict) and isinstance(results, dict):
                 try:
                     scored = score_candidate(results, spec)
                     entry["objective"] = scored["objective"]
                     entry["all_passed"] = scored["all_passed"]
+                    entry["scored"] = True
                     objectives.append(scored["objective"])
                 except Exception:
-                    pass
+                    entry["scored"] = False
+            else:
+                entry["scored"] = False
             try:
                 last_path = str(log_candidate(entry, project_slug=slug))
                 logged += 1
@@ -394,9 +412,12 @@ def _ledger_hook(stdout: str, script_path: str, status: str) -> dict | None:
                 continue
         if not logged:
             return {"logged": 0, "reason": "no parseable CANDIDATE_RESULT payloads"}
-        summary: dict = {"logged": logged, "project": project, "ledger_path": last_path}
+        summary: dict = {"logged": logged, "project": project, "ledger_path": last_path,
+                         "scored": scoring_on}
         if objectives:
             summary["best_objective_this_run"] = min(objectives)
+        elif not scoring_on:
+            summary["reason"] = "auto-scoring disabled ($MOTOR_AUTO_SCORE=0); entries logged unscored"
         return summary
     except Exception as e:
         return {"logged": 0, "reason": f"ledger hook failed: {e}"}
@@ -454,7 +475,7 @@ def _diagnose_execution_error(stderr: str) -> str:
     if "TimeoutExpired" in stderr or "timed out" in stderr.lower():
         hints.append("Solve exceeded timeout. Re-run with a larger timeout_seconds (up to 3600) for FEA solves.")
     if "get_variable" in stderr or "set_variable" in stderr:
-        hints.append("Unknown Motor-CAD variable string. Search workspace/wiki/motorcad/parameter_database via wiki_tool before retrying — never guess names.")
+        hints.append("Unknown Motor-CAD variable string. Look up exact names, units, and I/O role via search_motorcad_parameters before retrying — never guess names.")
 
     return (" Hints: " + " ".join(hints)) if hints else ""
 
@@ -478,28 +499,21 @@ def create_run_file(
     filename: str,
     code_content: str,
 ) -> str:
-    """Create or overwrite a NAMED persistent Python run file for multi-step Motor-CAD work.
+    """Save a named Motor-CAD script for iterative work (sweeps, Phase-1/2). SERIAL: one per turn.
 
-    Use this (instead of the 1-turn shortcut) when you will iterate: sweeps,
-    Phase-1/Phase-2 optimization, or any script you intend to patch with
-    `edit_file` and rerun with `execute_run_file`.
-
-    The script MUST follow the Motor-CAD contract: search
-    `workspace/wiki/motorcad/parameter_database` for unverified variable names
-    first, define safe_get/safe_set helpers, call
-    `mc.show_magnetic_context()` before any EMag solve, save a checkpoint
-    before mutating geometry, and read all results before the next mutation.
+    Script MUST: resolve unverified variable names via search_motorcad_parameters;
+    define safe_get/safe_set; call mc.show_magnetic_context() before solves;
+    validate BEFORE solving; checkpoint best_so_far.mot BEFORE mutating; read ALL
+    results before next mutation; load spec.json at runtime (never hardcode
+    targets) + print SPEC REFERENCE header; print CANDIDATE_RESULT per candidate.
+    Banned: shutil, os.remove/system/popen, subprocess, network, eval/exec/__import__.
 
     Args:
-        filename: Name or relative path inside the ACTIVE PROJECT's scratch/
-            (fallback legacy workspace/scratch) (e.g. 'run_sim.py' or
-            'sweeps/sweep_l1.py'). Absolute paths are accepted only if they
-            resolve inside the allowed write roots.
-        code_content: Complete Python source code using PyMotorCAD
-            (ansys.motorcad.core). Max 200,000 chars.
+        filename: Path inside active project's scratch/ (e.g. 'run_sim.py').
+        code_content: Full PyMotorCAD source (max 200,000 chars).
 
     Returns:
-        JSON string indicating status, created script path, and code line count.
+        JSON {status, script_path, line_count}.
     """
     if not filename or not filename.strip():
         return json.dumps({"status": "error", "error": "Filename parameter cannot be empty."})
@@ -556,32 +570,19 @@ def execute_run_file(
     filename: str,
     timeout_seconds: int = 300,
 ) -> str:
-    """Execute a persisted Python run file (created by `create_run_file`) sequentially.
+    """Run a saved script (from create_run_file). SERIAL: call ALONE, never parallel (mutex; "busy" = wait+retry).
 
-    Motor-CAD is single-instance and MUTEX-guarded: overlapping calls fail fast
-    with status "busy" instead of corrupting the solve — wait, then retry. Call
-    this tool ALONE in a turn, never in parallel. After a failure, patch the
-    persisted script with `edit_file` and rerun with this tool.
-
-    The file is safety-scanned again at execute time (it may have been patched
-    via edit_file since creation). Solve scripts consume the solve budget and
-    count toward the consecutive-failure breaker (see /budget).
-
-    Timeout guidance: inspection-only scripts (no solve) finish in seconds —
-    the 60 s floor is fine. Any script calling `mc.do_magnetic_calculation()`
-    needs `timeout_seconds>=600` (FEA solve ~45-90 s plus Motor-CAD startup).
+    Rescans safety at execute time; solves consume budget / count to breaker
+    (/budget). Timeouts: inspection (no solve) 60s floor OK; any
+    mc.do_magnetic_calculation() needs >=600 (clamped 60-3600). On failure
+    patch via edit_file and rerun — don't regenerate.
 
     Args:
-        filename: Name or path of the Python script to execute (relative to
-            the active project scratch/, fallback legacy workspace/scratch,
-            or an absolute path inside the allowed write roots).
-        timeout_seconds: Maximum execution time in seconds (clamped 60-3600;
-            default 300; use >=600 for FEA solves).
+        filename: Script path (project scratch/ or allowed absolute path).
+        timeout_seconds: Max seconds (default 300; >=600 for FEA solves).
 
     Returns:
-        JSON string with execution outcome (status, exit_code, stdout, stderr,
-        script_path, budget, ledger?). stdout/stderr are tail-truncated with
-        head preserved and a truncation notice when over the cap.
+        JSON {status, exit_code, stdout, stderr, script_path, budget, ledger?}.
     """
     if not filename or not filename.strip():
         return json.dumps({"status": "error", "error": "Filename parameter cannot be empty."})
@@ -633,12 +634,9 @@ def execute_run_file(
                 "script_path": str(target_path),
             }, indent=2)
 
-    blocked = _budget_consume(is_solve)
-    if blocked:
-        return json.dumps({"status": "error", "error": blocked,
-                           "script_path": str(target_path),
-                           "budget": get_budget_status()}, indent=2)
-
+    # Acquire the single-instance lock FIRST so a "busy" return never
+    # consumes solve budget (budget leak under contention). Breaker/solve
+    # limits are then checked while holding the lock.
     if not _EXEC_LOCK.acquire(blocking=False):
         # Queued wait (P1): poll for the lock up to _EXEC_WAIT_TIMEOUT_S so a
         # second caller waits for the running solve instead of failing fast.
@@ -660,6 +658,13 @@ def execute_run_file(
                          "instance). Wait then retry — do not parallelize.",
                 "script_path": str(target_path),
             }, indent=2)
+
+    blocked = _budget_consume(is_solve)
+    if blocked:
+        _EXEC_LOCK.release()
+        return json.dumps({"status": "error", "error": blocked,
+                           "script_path": str(target_path),
+                           "budget": get_budget_status()}, indent=2)
 
     cmd = [sys.executable, str(target_path)]
     env = os.environ.copy()
@@ -729,35 +734,22 @@ def execute_generated_motorcad_code(
     code_content: str,
     timeout_seconds: int = 300,
 ) -> str:
-    """1-turn shortcut: persist LLM-generated PyMotorCAD code and run it sequentially.
+    """One-shot: save + run Motor-CAD code (single read/solve). SERIAL, never parallel.
 
-    Use for single attempts (read a parameter, run one solve). For iterative
-    sweeps use `create_run_file` + `edit_file` + `execute_run_file` so the
-    script survives across turns.
-
-    Same Motor-CAD contract as `create_run_file`: verify variable names in
-    the parameter database first, validate candidates with
-    `validate_motor_params` before solving, define safe_get/safe_set, call
-    `mc.show_magnetic_context()` before solving, checkpoint before geometry
-    mutation, read all results before the next mutation, and print a
-    `CANDIDATE_RESULT: {...}` line per evaluated candidate for the ledger.
-    Never call this tool in parallel with another execution tool (mutex
-    enforced). FEA solves need `timeout_seconds>=600` and consume solve
-    budget. Banned primitives (destructive fs, subprocess, network, eval)
-    are blocked by the safety scan.
-
-    The script is kept on disk (path returned as `script_path`) whether it
-    succeeds or fails, so follow-ups can patch it with `edit_file` instead of
-    regenerating from scratch.
+    Single attempts only. Sweeps/iteration: create_run_file once, then
+    edit_file + execute_run_file. Same script contract as create_run_file
+    (search_motorcad_parameters for names, safe_get/safe_set,
+    show_magnetic_context, validate BEFORE / score AFTER, spec.json at runtime +
+    SPEC REFERENCE header, CANDIDATE_RESULT per candidate). Solves need >=600,
+    consume budget; banned primitives blocked. Script kept on disk (script_path)
+    for patching.
 
     Args:
-        code_content: The complete Python source code string to execute
-            (max 200,000 chars).
-        timeout_seconds: Maximum runtime allowed before timing out
-            (clamped 60-3600; default 300; use >=600 for FEA solves).
+        code_content: Full Python source (max 200,000 chars).
+        timeout_seconds: Max seconds (60-3600; default 300; >=600 for solves).
 
     Returns:
-        JSON string with execution outcome (status, exit_code, stdout, stderr, script_path).
+        JSON {status, exit_code, stdout, stderr, script_path}.
     """
     if not code_content or not code_content.strip():
         return json.dumps({

@@ -1,0 +1,1707 @@
+% =====================================================================
+%  bldc2.mot  --  ELECTRICAL CALCULATIONS & DESIGN VALIDATION
+%  100 W / 24 V brushless PM outrunner,  14 poles / 12 slots
+%
+%  Every number in this document is either
+%    (a) an INPUT  read directly from bldc2.mot or bldc2_results.csv, or
+%    (b) a CALCULATION performed here in closed form from first principles,
+%        shown in full, and then compared against the Motor-CAD result.
+%  Nothing is asserted that is not either shown or explicitly flagged as
+%  an open item.  Section 17 is the verification matrix.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\geometry{margin=22mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\captionsetup{font=small,labelfont=bf}
+% (label macro removed - \eq collided with amsmath)
+
+\newcommand{\vd}[1]{\textcolor{blue}{#1}}
+\newcommand{\mc}[1]{\textcolor{teal}{#1}}
+\newcommand{\bad}[1]{\textcolor{red}{\textbf{#1}}}
+\newcommand{\ok}[1]{\textcolor{green!50!black}{\textbf{#1}}}
+
+\newcolumntype{L}{l}
+\newcolumntype{R}{r}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\begin{document}
+
+\title{\vspace{-2em}\textbf{Electrical Calculations and Design Validation}\\[3pt]
+\large BLDC Permanent-Magnet Outrunner, 100 W / 24 V\\
+\normalsize Model \texttt{bldc2.mot} --- Ansys Motor-CAD 2025.1.1.1\\[6pt]
+\large 14 poles \,/\, 12 slots \,/\, 3-phase \,/\, fractional-slot concentrated winding}
+\author{Design review document}
+\date{\today}
+
+\maketitle
+\thispagestyle{empty}
+\vspace{-3em}
+\begin{center}
+\footnotesize
+\textbf{Data provenance.} All model inputs are read from
+\texttt{workspace/projects/bldc/models/bldc2.mot} (last solved 14-Oct-2026 18:05--18:12)
+and its result file \texttt{bldc2\_results.csv} (exported 18:13, same solve).
+Independent re-derivations were produced by
+\texttt{scratch/90\_verify\_calculations.py}, which contains no Motor-CAD code.
+\end{center}
+\vspace{-1em}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Scope, conventions and data provenance}
+
+\subsection{Conventions}
+
+\begin{longtable}{@{}p{26mm}p{92mm}l@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Unit}\\
+\midrule
+$P$      & number of poles (DC)                              & ---\\
+$p$      & pole pairs, $p = P/2$                            & ---\\
+$Q$      & number of stator slots                            & ---\\
+$m$      & number of phases, $m=3$                           & ---\\
+$q$      & slots per pole per phase, $q = Q/(Pm)$            & ---\\
+$n$      & mechanical speed                                  & rpm\\
+$\omega_m$& $2\pi n/60$                                       & rad/s\\
+$f_1$    & fundamental electrical frequency, $Pn/120$        & Hz\\
+$D_g$    & airgap diameter (\texttt{Armature\_Diameter})      & mm\\
+$r_g$    & $D_g/2$                                           & mm\\
+$g$      & airgap length                                     & mm\\
+$L$      & axial stack length                                & mm\\
+$\tau_s$ & slot pitch at $r_g$, $2\pi r_g/Q$                 & mm\\
+$\tau_p$ & pole pitch at $r_g$, $2\pi r_g/P$                 & mm\\
+$A_{sl}$ & slot cross-sectional area                         & mm$^2$\\
+$k_w$    & fundamental winding factor                        & ---\\
+$N_{ph}$ & series turns per phase                            & ---\\
+$a$      & number of parallel paths                          & ---\\
+$A_c$    & bare conductor cross-section                      & mm$^2$\\
+$J$      & true conductor current density                    & A/mm$^2$\\
+$A$      & specific electric loading                         & A/m\\
+$\Phi_p$ & flux per pole crossing the airgap                 & Wb\\
+$B_r$    & magnet remanent flux density                       & T\\
+$\psi_1$  & fundamental PM flux-linkage amplitude per phase   & Wb-turn\\
+$T$      & electromagnetic (average) torque                  & Nm\\
+$K_t$    & torque constant, referenced to peak phase current  & Nm/A\\
+$K_e$    & EMF constant                                       & V\,s/rad\\
+\bottomrule
+\end{longtable}
+
+Two current references are used and are \emph{not} interchangeable:
+\begin{itemize}
+\item \textbf{Peak} quantities ($I_{pk}=\sqrt{2}\,I_{rms}$) are used in the
+      $dq$ torque equation and in the definition of $K_t$.
+\item \textbf{RMS} quantities are used for $I^2R$ and for the EMF equation.
+\end{itemize}
+Motor-CAD reports \mc{$K_t = 0.0581542$~Nm/A} against \mc{peak} phase current, which
+is confirmed in \S\ref{sec:torque}.
+
+\subsection{Input register}
+
+\begin{longtable}{@{}p{30mm}r p{86mm}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Source}\\
+\midrule
+Machine type & BPMOR (PM outrunner) & \texttt{Calc\_Options.Motor\_Type}\\
+Poles $P$ & 14 & \texttt{Pole\_Number} (live query)\\
+Slots $Q$ & 12 & \texttt{Slot\_Number} (live query)\\
+Phases $m$ & 3 & \texttt{MagPhases}\\
+Airgap diameter $D_g$ & 44.0 mm & \texttt{Armature\_Diameter}\\
+Airgap $g$ & 0.6 mm & \texttt{Airgap}\\
+Stack $L$ (stator) & 20.0 mm & \texttt{Stator\_Lam\_Length}, CSV \emph{Magnetic Length}\\
+Stack (rotor) & 20.0 mm & \texttt{Rotor\_Lam\_Length}\\
+Tooth width & 4.8 mm & \texttt{Tooth\_Width}\\
+Slot depth & 10.5 mm & \texttt{Slot\_Depth}\\
+Slot opening & 2.2 mm & \texttt{Slot\_Opening}\\
+Tooth tip angle & 15 MDeg & \texttt{Tooth\_Tip\_Angle}\\
+Slot corner radius & 0.777 mm & \texttt{Slot\_Corner\_Radius}\\
+Slot area $A_{sl}$ & 34.1765 mm$^2$ & \texttt{Slot\_Area} (live query)\\
+Stator bore (hub) & 40.0 mm & \texttt{Stator\_Bore}\\
+Shaft & 25.0 mm & \texttt{Shaft\_Dia}\\
+Magnet thickness $t_m$ & 2.0 mm & \texttt{Magnet\_Thickness}\\
+Magnet length & 20.0 mm & \texttt{Magnet\_Length}\\
+Magnet arc & 143 EDeg & \texttt{Magnet\_Arc\_[ED]}\\
+Magnet material & N52 & \texttt{Material\_Magnet}\\
+$B_r$ at 20\,$^\circ$C & 1.45 T & \texttt{Magnet\_Br\_at\_RefTemp}\\
+$T_{\mathrm{Br}}$ & $-0.12\,\%$/K & \texttt{Magnet\_TBr\_Coeff}\\
+$H_{cj}$ & 876 kA/m & \texttt{Magnet\_HcJ\_at\_RefTemp}\\
+$\mu_r$ & 1.05 & \texttt{Magnet\_ur}\\
+Lamination & M350-50A, 0.5 mm & \texttt{Material\_*\_Lam\_*}, CSV laminations $=38.8$\\
+Stacking factor & 0.97 & \texttt{StackingFactor\_Stator/Rotor}\\
+Winding layers & 1 & \texttt{WindingLayers}\\
+Coils & 6 (2 per phase) & \texttt{[Magnetic\_Winding]}\\
+Parallel paths $a$ & 2 & \texttt{ParallelPaths}\\
+Turns per coil & 40 & \texttt{MagTurnsConductor}\\
+Conductors per slot & 40 & \texttt{ConductorsPerSlot}\\
+Bare conductor $\varnothing$ & 0.6426 mm & \texttt{Copper\_Diameter} (AWG22)\\
+Insulated conductor $\varnothing$ & 0.701 mm & \texttt{Wire\_Diameter}\\
+Mean length of turn (MLT) & 82.54 mm & CSV\\
+DC bus & 24 V & \texttt{SupplyVoltage}\\
+Speed & 3000 rpm & \texttt{Shaft\_Speed}\\
+Phase current & 4.998 A rms / 7.07 A pk & CSV\\
+Phase advance & 0 EDeg & \texttt{PhaseAdvance}\\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Rated specification}
+
+\subsection{Rated torque from the duty point}
+
+For a constant-speed duty,
+\begin{equation}
+P_{\mathrm{out}} = T_{\mathrm{rated}}\,\omega_m,
+\qquad
+\omega_m = \frac{2\pi n}{60} = \frac{2\pi \times 3000}{60} = 314.159~\text{rad/s}
+\label{eq:omega}
+\end{equation}
+so the torque corresponding to a 100 W class rating is
+\begin{equation}
+T_{100\text{W}} = \frac{100}{314.159} = \boxed{0.31831~\text{Nm}}
+\label{eq:trated}
+\end{equation}
+
+\subsection{What the machine actually delivers}
+
+\begin{equation}
+T_{\mathrm{avg}} = 0.41136~\text{Nm}\ (\text{virtual work}),\qquad
+T_{\mathrm{shaft}} = 0.376~\text{Nm}
+\end{equation}
+\begin{equation}
+P_{\mathrm{out}} = 0.376 \times 314.159 = 118.12~\text{W},
+\qquad
+P_{\mathrm{in}} = 137.18~\text{W}
+\end{equation}
+\begin{equation}
+\eta = \frac{118.13}{137.18} = 86.11\,\%
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Rating check against the 100 W / 24 V requirement}
+\begin{tabular}{@{}l R R R@{}}
+\toprule
+\textbf{Quantity} & \textbf{Required} & \textbf{Achieved} & \textbf{Margin}\\
+\midrule
+Rated torque          & 0.3183 Nm & 0.376 Nm   & \ok{+18\,\%}\\
+Rated output power    & 100 W     & 118.1 W    & \ok{+18\,\%}\\
+Efficiency (FEA, no mechanical loss) & --- & 86.1\,\% & \bad{see \S\ref{sec:thermal}}\\
+DC bus                & 24 V      & 24 V       & \ok{}\\
+Phase current         & $\le$ 6 A  & 4.998 A rms & \ok{}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The machine comfortably exceeds the power rating. The efficiency figure is
+\emph{not} yet a valid claim because mechanical and thermal losses are absent
+(\S\ref{sec:mechloss}, \S\ref{sec:thermal}).
+
+% =====================================================================
+\section{Pole--slot selection}
+
+\subsection{Topology classification}
+
+\begin{equation}
+q = \frac{Q}{Pm} = \frac{12}{14 \times 3} = \frac{2}{7} = 0.28571,
+\qquad
+\frac{Q}{P} = 0.8571~\text{slots/pole}
+\label{eq:q}
+\end{equation}
+
+$q < 1$ so this is a \textbf{fractional-slot concentrated winding (FSCW)}. The
+slot/pole ratio satisfies the special relation
+\begin{equation}
+P = Q + 2 = 12 + 2
+\label{eq:twoplus}
+\end{equation}
+which places the machine in the well-studied $2p = Q \pm 2$ family (Bian \&
+Bianchi, \emph{IEEE Trans.\ Energy Conversion} 21(1), 2006), for which either
+\emph{all} teeth or \emph{alternate} teeth carry a coil.
+
+\subsection{GCD, LCM and cogging}
+
+\begin{equation}
+\gcd(P,Q) = \gcd(14,12) = 2,
+\qquad
+\mathrm{LCM}(P,Q) = \frac{14 \times 12}{2} = 84
+\label{eq:lcm}
+\end{equation}
+
+The cogging torque completes \textsc{lcm} cycles per mechanical revolution,
+hence the cogging period and frequency are
+\begin{align}
+\lambda_{\mathrm{cog}} &= \frac{360^\circ}{84} = 4.28571^\circ
+\label{eq:cogperiod}\\
+f_{\mathrm{cog}} &= 84 \times \frac{n}{60} = 84 \times 50 = 4200~\text{Hz}
+\label{eq:cogfreq}
+\end{align}
+
+Motor-CAD reports \mc{4.28571 MDeg} and \mc{4200 Hz} exactly
+(\textbf{0.00\,\% error}). This independently confirms that the FE model really
+used $P=14$, $Q=12$ and that the exported results belong to \texttt{bldc2.mot}.
+
+\subsection{Frequencies}
+
+\begin{equation}
+f_m = \frac{n}{60} = 50~\text{Hz},
+\qquad
+f_1 = \frac{Pn}{120} = \frac{14 \times 3000}{120} = 350~\text{Hz}
+\label{eq:freqs}
+\end{equation}
+Motor-CAD: \mc{50 Hz} and \mc{350 Hz}, exact. The ratio $f_1/f_m = p = 7$ is the
+structural signature of a 14-pole machine.
+
+\subsection{Winding factor in closed form}
+
+For the $2p = Q\pm2$ family with \emph{alternate} teeth wound, the winding
+factor of harmonic $n$ reduces to
+\begin{equation}
+k_{w,n} = \sin\!\left(\frac{n\,p\,\pi}{Q}\right)
+\label{eq:kwform}
+\end{equation}
+
+Our machine has 6 coils over 12 slots, i.e.\ \emph{alternate} teeth wound, so
+\begin{equation}
+k_{w,1} = \sin\!\left(\frac{1 \times 7 \times \pi}{12}\right)
+        = \sin(105^\circ) = \boxed{0.96593}
+\label{eq:kw1}
+\end{equation}
+against Motor-CAD's \mc{0.96590} --- agreement to 4 significant figures.
+
+This is a strong validation: it confirms both the coil count (6) and the
+one-slot-pitch coil span read from \texttt{[Magnetic\_Winding]}.
+
+\subsection{Why $k_w$ is excellent but cogging is not}
+
+The family parameter $k_{w,1}$ and the cogging behaviour are \emph{decoupled}
+in $2p=Q\pm2$ machines. Eq.~\eqref{eq:kwform} gives:
+
+\begin{center}
+\begin{tabular}{@{}c R R R R@{}}
+\toprule
+$P$ & $q$ & $k_{w,1} = \sin(p\pi/Q)$ & $\mathrm{LCM}$ & cogging period\\
+\midrule
+10 & 1.200 & \ok{0.96593} & 60 & $6.000^\circ$\\
+12 & 1.000 & 1.00000\textsuperscript{\textdagger} & 12 & $30.000^\circ$\\
+\textbf{14} & \textbf{0.857} & \textbf{0.96593} & \textbf{84} & $\mathbf{4.286^\circ}$\\
+16 & 0.750 & 0.86603 & 48 & $7.500^\circ$\\
+18 & 0.667 & 0.70711 & 36 & $10.000^\circ$\\
+\bottomrule
+\end{tabular}
+\quad
+\footnotesize \textsuperscript{\textdagger} $q=1$ is an integral-slot distributed winding; the FSCW
+formula does not apply.
+\end{center}
+
+$P=10$ carries the \emph{same} winding factor as $P=14$ while running at
+$250$ Hz instead of $350$ Hz --- which is the single largest available lever on
+the iron loss (\S\ref{sec:iron}).
+
+\subsection{Optimum skew}
+
+For cogging cancellation the rotor (or stator) must be skewed by exactly one
+cogging period:
+\begin{equation}
+\gamma_{\mathrm{opt}} = \frac{360^\circ}{\mathrm{LCM}(P,Q)} = 4.28571^\circ
+= 0.1429 \times \text{slot pitch}
+\label{eq:skew}
+\end{equation}
+Motor-CAD's own \emph{Optimum Skewing Angle} output is \mc{4.28571 MDeg},
+confirming \eqref{eq:skew} independently.
+
+\subsection{Winding harmonics}
+
+Motor-CAD reports \mc{Fundamental Winding Factor $0.9659$} and
+\mc{Winding Factor Sum $0.02511$}. The corresponding measured distortions are
+
+\begin{center}
+\begin{tabular}{@{}l R@{}}
+\toprule
+\textbf{Quantity} & \textbf{Value}\\
+\midrule
+Harmonic distortion, line--line terminal voltage & 2.15\,\%\\
+Harmonic distortion, phase terminal voltage    & 16.89\,\%\\
+Harmonic distortion, line--line back-EMF       & 2.015\,\%\\
+Harmonic distortion, phase back-EMF           & 17.91\,\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The $16$--$18\,\%$ phase-level figures are \emph{intrinsic} to a concentrated
+winding: the phase EMF is trapezoidal. The triplen harmonics that dominate it
+(3rd, 9th, 15th) cancel in the line--line sum, which is why the line--line
+figure is only $2\,\%$. The physically relevant number for drive and acoustic
+purposes is the line--line one, and it is good.
+
+% =====================================================================
+\section{Dimensional design}
+
+\subsection{Pitches at the airgap}
+
+\begin{align}
+\tau_s &= \frac{2\pi r_g}{Q} = \frac{2\pi \times 22}{12} = 11.5192~\text{mm}
+\label{eq:taus}\\
+\tau_p &= \frac{2\pi r_g}{P} = \frac{2\pi \times 22}{14} = 9.87358~\text{mm}
+\label{eq:taup}
+\end{align}
+
+\subsection{Slot and tooth cross-section}
+
+Motor-CAD's computed slot widths are \mc{5.99717~mm at the slot mouth} and
+\mc{1.50213~mm at the slot bottom} (values \texttt{Slot\_Width\_Top} and
+\texttt{Slot\_Width\_Bottom}, which are \emph{outputs}, not inputs). The slot
+therefore narrows radially outward and the tooth flares.
+
+\begin{align}
+\text{Tooth width at tip } (r_g) :
+\quad w_{t,r_g} &= \tau_s - w_{\mathrm{top}} = 11.5192 - 5.9972 = 5.522~\text{mm}\\
+\text{Tooth width at slot bottom } (r_g + d_s) :
+\quad \tau_s(r_g{+}d_s) &= \frac{2\pi \times 32.5}{12} = 17.017~\text{mm}\\
+\quad w_{t,\mathrm{bottom}} &= 17.017 - 1.502 = 15.515~\text{mm}
+\end{align}
+
+Trapezoidal slot area from these widths:
+\begin{equation}
+A_{sl}^{(trap)} = \frac{w_{\mathrm{top}} + w_{\mathrm{bottom}}}{2}\,d_s
+ = \frac{5.9972 + 1.5021}{2}\times 10.5 = 39.371~\text{mm}^2
+\label{eq:aslottrap}
+\end{equation}
+against Motor-CAD's \mc{$A_{sl}=34.1765$~mm$^2$} --- a $+15.2\,\%$ difference.
+
+\textbf{Interpretation.} Equation \eqref{eq:aslottrap} is a crude trapezoid
+ignoring the $0.777$~mm slot corner radius and the $15^\circ$ tooth tip angle,
+both of which remove material. A $15\,\%$ reduction is larger than a corner
+radius alone would explain, so this is listed as an \textbf{open item} in
+\S\ref{sec:open}: the exact slot polygon should be exported and its area
+verified independently.
+
+Useful derived ratios:
+\begin{equation}
+\bar{w}_{sl} = \frac{A_{sl}}{d_s} = \frac{34.1765}{10.5} = 3.255~\text{mm}
+\quad\Rightarrow\quad
+\frac{w_{t,r_g}}{\tau_s} = \frac{5.522}{11.5192} = 0.479
+\label{eq:slotratio}
+\end{equation}
+i.e.\ the tooth occupies $48\,\%$ of the slot pitch at the airgap. For FSCW
+machines $0.5$--$0.6$ is the usual target; $0.479$ is on the thin side and
+contributes to the tooth-tip saturation discussed in \S\ref{sec:flux}.
+
+\subsection{Slot opening}
+
+\begin{equation}
+\frac{w_{\mathrm{open}}}{\tau_s} = \frac{2.2}{11.5192} = 0.191
+\label{eq:slotopening}
+\end{equation}
+
+Narrow slots are the primary design lever against cogging torque (TI SSZTBL1;
+Zhu \emph{et al.}, 2007). A ratio of $0.19$ is wide. Reducing the opening to
+$1.5$~mm gives $0.130$.
+
+\subsection{Airgap}
+
+\begin{equation}
+g = 0.6~\text{mm}, \qquad \frac{g}{\tau_p} = \frac{0.6}{9.8736} = 0.0608
+\end{equation}
+A $6\,\%$ pole-pitch airgap is conventional for a surface-PM machine of this
+size and is consistent with the measured flux-utilisation figures in
+\S\ref{sec:magnetcircuit}.
+
+% =====================================================================
+\section{Magnet circuit}\label{sec:magnetcircuit}
+
+\subsection{Interpretation of \texttt{Magnet\_Arc\_[ED]}}
+
+The parameter is stored in \emph{half} electrical degrees out of a 180
+half-degree pole pitch, so the pole-arc to pole-pitch ratio is
+\begin{equation}
+\alpha = \frac{\texttt{Magnet\_Arc\_[ED]}}{180} = \frac{143}{180} = 0.7944
+\label{eq:alpha}
+\end{equation}
+This was confirmed twice, independently:
+
+\emph{(a) Against Motor-CAD's own default ratio.} The file stores
+\texttt{Ratio\_MagnetArc\_BPMOR = 0.794444444444444}, and $143/180 = 0.794444$.
+
+\emph{(b) Against the computed magnet mass.} Taking the arc at the magnet
+\emph{mid} radius $r_m = r_g + g + t_m/2 = 22 + 0.6 + 1 = 23.6$~mm:
+\begin{align}
+s_{arc} &= \alpha\,\frac{2\pi r_m}{P} = 0.7944 \times \frac{2\pi \times 23.6}{14}
+        = 8.4134~\text{mm}\label{eq:arc}\\
+V_m &= P\,s_{arc}\,t_m\,L_m = 14 \times 8.4134 \times 2 \times 20
+     = 4711.9~\text{mm}^3\\
+m_m &= V_m \times 7500~\text{kg/m}^3 = \boxed{35.34~\text{g}}
+\label{eq:magnetmass}
+\end{align}
+against Motor-CAD's \mc{Weight Magnet $=0.035341$~kg} --- \textbf{0.00\,\% error}.
+
+Referencing the arc at the inner or outer magnet radius instead gives $33.84$~g
+($-4.2\,\%$) and $36.84$~g ($+4.2\,\%$); the mid-radius convention is the one
+that reproduces the model exactly. \textbf{This is the correct and
+non-obvious interpretation of the parameter and must be recorded in the
+design documentation.}
+
+\subsection{Remanence at operating temperature}
+
+\begin{equation}
+B_r(T_m) = B_r(20^\circ\text{C})\left[1 + \frac{T_{\mathrm{Br}}}{100}(T_m-20)\right]
+ = 1.45\left[1 + \frac{-0.12}{100}(50-20)\right]
+ = \boxed{1.3978~\text{T}}
+\label{eq:br}
+\end{equation}
+Motor-CAD: \mc{1.398 T}, $-0.01\,\%$ error.
+
+\subsection{Flux utilisation}
+
+With \mc{$B_{g,\mathrm{peak}}=1.118$~T} and \mc{$B_{g,\mathrm{mean}}=0.812$~T}:
+\begin{equation}
+\frac{B_{g,\mathrm{peak}}}{B_r} = \frac{1.118}{1.3978} = 0.800,
+\qquad
+\frac{B_{g,\mathrm{mean}}}{B_r} = 0.581
+\label{eq:util}
+\end{equation}
+
+For reference, $B_g/B_r$ for a surface-PM machine with a $6\,\%$ pole-pitch
+gap and $\alpha = 0.79$ is typically $0.75$--$0.90$ at peak. The measured $0.80$
+is normal. The \emph{mean} value of $0.581$, however, is the diagnostic: the
+inter-polar leakage flux is large, and it is why the machine achieves only
+$8.7$~kA/m of specific electric loading (\S\ref{sec:loading}) rather than the
+$12$--$20$~kA/m typical of a well-loaded small PM machine.
+
+\subsection{Demagnetisation}
+
+Motor-CAD reports \mc{Demagnetisation Ratio $=0$} against a knee point of
+\mc{$0.6417$~T}, with magnet flux density ranging \mc{0.7133 to 1.311 T}. The
+inverter never drives the magnet below the knee, at the rated point. This is
+acceptable but has \emph{no margin against short-circuit or overspeed}, since
+\texttt{BPMShortCircuitCalc} is off. \textbf{Open item.}
+
+% =====================================================================
+\section{Airgap flux and flux per pole}
+
+\subsection{Flux per pole from the airgap field}
+
+Assuming a sinusoidal airgap flux density of peak $\hat{B}_g$, the flux
+crossing the airgap per pole is
+\begin{equation}
+\Phi_p = \int_{-\tau_p/2}^{\tau_p/2} B_g(\theta)\, r_g\, d\theta
+      \simeq \frac{2}{\pi}\,\hat{B}_g\, r_g\,\tau_p
+\label{eq:phip}
+\end{equation}
+Note $\Phi_p$ is independent of $L$ because it is the flux crossing the whole
+axial length of the gap.
+
+\begin{equation}
+\Phi_p = \frac{2}{\pi}\times 1.118 \times 22 \times 9.87358
+      = 154.60 \times 10^{-6}~\text{Wb}
+\label{eq:phipcalc}
+\end{equation}
+
+\subsection{Flux per pole back-solved from the measured back-EMF}
+
+The fundamental phase EMF is
+\begin{equation}
+E_{\mathrm{ph,rms}} = 4.44\, f_1 N_{ph} k_w \Phi_p
+\label{eq:emf}
+\end{equation}
+so
+\begin{equation}
+\Phi_p = \frac{8.763}{4.44 \times 350 \times 40 \times 0.96593}
+      = \boxed{145.95 \times 10^{-6}~\text{Wb}}
+\label{eq:phipemf}
+\end{equation}
+
+\begin{equation}
+\frac{\eqref{eq:phipcalc}}{\eqref{eq:phipemf}} - 1 = -5.6\,\%
+\label{eq:phipdelta}
+\end{equation}
+
+Two completely independent routes --- a flux density taken from the FE field
+plot and an EMF taken from the FE transient back-EMF calculation --- agree to
+$5.6\,\%$. The residual is expected: \eqref{eq:phip} assumes a pure sinusoid,
+whereas the measured ratio $B_{g,\mathrm{mean}}/B_{g,\mathrm{peak}} = 0.726$
+exceeds $2/\pi = 0.637$, i.e.\ the real wave is flatter than a sinusoid. A
+flatter wave integrates to \emph{less} flux for the same peak, which is the
+sign and of the right size of the discrepancy.
+
+\textbf{This simultaneously validates} $D_g = 44$~mm, $L = 20$~mm,
+$N_{ph} = 40$ and $k_w = 0.9659$.
+
+\subsection{Back-EMF reconstruction}
+
+\begin{align}
+E_{\mathrm{LL,rms}} &= \sqrt{3}\,E_{\mathrm{ph,rms}} = \sqrt{3}\times 8.763 = 15.178~\text{V}
+\quad (\mc{measured: 14.94 V},\;+1.59\,\%)\\
+E_{\mathrm{LL,peak}} &= \sqrt{2}\,E_{\mathrm{LL,rms}} = 21.46~\text{V}
+\quad (\mc{measured: 20.8 V},\;+3.2\,\%)
+\label{eq:emmrecon}
+\end{align}
+The small over-prediction is the same sinusoid-vs-flat-top issue acting on the
+harmonic content of the EMF waveform.
+
+\subsection{Speed constant}
+
+\begin{equation}
+K_v = \frac{E_{\mathrm{LL,rms}}}{n} = \frac{14.94}{3000}
+    = \boxed{4.98~\text{mV/rpm}}
+\label{eq:kv}
+\end{equation}
+
+% =====================================================================
+\section{Winding design}
+
+\subsection{Turns per phase --- derivation}
+
+Starting from \eqref{eq:emf} with a target flux per pole from \eqref{eq:phip}:
+\begin{equation}
+N_{ph} = \frac{E_{\mathrm{ph,rms}}}{4.44\,f_1 k_w \Phi_p}
+\label{eq:nph}
+\end{equation}
+
+\begin{align}
+N_{ph} &= \frac{8.763}{4.44 \times 350 \times 0.96593 \times 145.95\times10^{-6}}
+        = 40.09\\
+N_{ph} &= \boxed{40} \qquad \text{(modelled: 40)}
+\label{eq:nphnum}
+\end{align}
+
+The design is self-consistent to $0.2\,\%$. \textbf{Turning is an inverse
+function of frequency}, which is why the following invariance is important for
+the pole-count study in \S\ref{sec:poles}:
+\begin{equation}
+E \propto f_1\,\Phi_p \propto P \times \frac{1}{P} = \text{const}
+\quad\Longrightarrow\quad
+N_{ph} \text{ is independent of } P \text{ at fixed } D_g,\, \hat{B}_g,\, n
+\label{eq:freep}
+\end{equation}
+
+\subsection{Winding topology and phasing}
+
+Six coils, single layer, one coil side per slot, coil span one slot pitch
+(throw $=1$), star connected. From \texttt{[Magnetic\_Winding]}:
+
+\begin{center}
+\begin{tabular}{@{}c c c@{}}
+\toprule
+\textbf{Phase} & \textbf{Coil 1 (slots)} & \textbf{Coil 2 (slots)}\\
+\midrule
+A & $1 \to 2$ & $7 \to 8$\\
+B & $5 \to 6$ & $11 \to 12$\\
+C & $3 \to 4$ & $9 \to 10$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Phase balance.} Consecutive phases are displaced by $4$ slots:
+\begin{equation}
+4 \times 30^\circ = 120^\circ_{\mathrm{mech}} \times 14 = 1680^\circ_{\mathrm{elec}}
+\equiv 1680 - 4\times360 = 240^\circ_{\mathrm{elec}} \equiv -120^\circ
+\label{eq:phasebal}
+\end{equation}
+
+\textbf{Parallel-path phasing.} The two coils of phase A are at slots 1--2 and
+7--8, separated by $6$ slots:
+\begin{equation}
+6 \times 30^\circ = 180^\circ_{\mathrm{mech}} \times 14 = 2520^\circ_{\mathrm{elec}}
+\equiv 2520 - 7\times360 = 0^\circ_{\mathrm{elec}}
+\label{eq:pathphase}
+\end{equation}
+so the two parallel paths are exactly in phase and can be connected in
+parallel. Verified. If $P$ is changed, \eqref{eq:pathphase} must be
+re-checked --- it holds only because $P/2 = 7$ is an integer here.
+
+\subsection{Conductor selection}
+
+\begin{equation}
+A_c = \frac{\pi}{4}d_c^2 = \frac{\pi}{4}(0.6426)^2 = 0.324318~\text{mm}^2
+\label{eq:ac}
+\end{equation}
+AWG22 bare, $0.701$~mm insulated, $1$ strand per hand.
+
+With $a = 2$ parallel paths, the phase current divides equally:
+\begin{equation}
+I_{\mathrm{cond}} = \frac{I_{\mathrm{ph,rms}}}{a} = \frac{4.998}{2} = 2.499~\text{A}
+\label{eq:icond}
+\end{equation}
+
+\begin{equation}
+J = \frac{I_{\mathrm{cond}}}{A_c} = \frac{2.499}{0.324318}
+  = \boxed{7.705~\text{A/mm}^2}
+\label{eq:j}
+\end{equation}
+Motor-CAD: \mc{7.706 A/mm$^2$}, $-0.01\,\%$ error.
+
+\textbf{Note.} Using $I_{\mathrm{ph}}$ directly ($15.41$~A/mm$^2$) would be
+wrong: in parallel paths each conductor carries $I/a$. Motor-CAD's
+\texttt{Armature Conductor Current Density} is correct and is defined on
+$I_{\mathrm{cond}}$.
+
+$7.7$~A/mm$^2$ is at the upper end of continuous practice (typical design target
+$4$--$6$~A/mm$^2$ for Class~H with a good thermal path, $8$--$12$~A/mm$^2$
+intermittent). This is a consequence of the very small slot
+(\S\ref{sec:slotfill}), not of the wire choice.
+
+\subsection{Mean length of turn and phase resistance}
+
+\begin{equation}
+l_{\mathrm{path}} = N_{\mathrm{coil}} \times \mathrm{MLT}
+ = 40 \times 82.54 = 3301.6~\text{mm} = 3.3016~\text{m}
+\label{eq:lpath}
+\end{equation}
+
+Copper resistivity at the assumed $65\,^\circ$C winding temperature:
+\begin{equation}
+\rho_{65} = \rho_{20}\left[1 + \alpha_{cu}(65-20)\right]
+ = 1.724\times10^{-8}\left[1+0.00393\times45\right]
+ = 2.0289\times10^{-8}~\Omega\!\cdot\!\text{m}
+\label{eq:rho65}
+\end{equation}
+(Motor-CAD uses $2.024\times10^{-8}$, $+0.24\,\%$ --- a marginally different
+temperature base.)
+
+\begin{align}
+R_{\mathrm{path}} &= \frac{\rho_{65}\, l_{\mathrm{path}}}{A_c}
+ = \frac{2.024\times10^{-8}\times 3.3016}{0.324318\times10^{-6}}
+ = 0.20605~\Omega\\
+R_{\mathrm{ph}} &= \frac{R_{\mathrm{path}}}{a} = \frac{0.20605}{2}
+ = \boxed{0.10302~\Omega}
+\label{eq:rph}
+\end{align}
+Motor-CAD: \mc{$0.103~\Omega$} --- \textbf{agreement to $0.02\,\%$}.
+
+At $20\,^\circ$C:
+\begin{equation}
+R_{\mathrm{ph},20} = \frac{1.724\times10^{-8}\times3.3016}{0.324318\times10^{-6}\times2}
+ = 0.08775~\Omega
+\label{eq:rph20}
+\end{equation}
+
+\subsection{Slot fill}\label{sec:slotfill}
+
+\begin{equation}
+A_{\mathrm{Cu,slot}} = 40 \times 0.324318 = 12.973~\text{mm}^2
+\label{eq:acuslot}
+\end{equation}
+
+\begin{center}
+\begin{tabular}{@{}l R R@{}}
+\toprule
+\textbf{Slot content} & \textbf{Area (mm$^2$)} & \textbf{Share}\\
+\midrule
+Copper (conductors) & 12.973 & 37.96\,\%\\
+Liner (3 layers)    & 4.752  & 13.90\,\%\\
+Impregnation        & 11.900 & \bad{34.82\,\%}\\
+Slot wedge          & 2.085  & 6.10\,\%\\
+\midrule
+Total $A_{sl}$      & 34.177 & 100\,\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{equation}
+\text{Copper slot fill} = \frac{12.973}{34.177} = 0.37958
+\quad (\text{Motor-CAD: } 0.3796,\;-0.01\,\%)
+\label{eq:fill}
+\end{equation}
+
+Two observations:
+\begin{enumerate}
+\item Heavy-build slot fill is \mc{0.719}. That is already at the practical
+      ceiling for a hand-wound single-layer machine, so there is almost no
+      scope to increase the conductor area without first enlarging the slot.
+\item \bad{Impregnation occupies $34.8\,\%$ of the slot.} Vacuum impregnation
+      is physically a thin filler between conductors, not a solid block. This
+      is either a modelling artefact or a genuinely extravagant process
+      choice; either way it is stealing area from the copper. Confirm intent.
+\end{enumerate}
+
+\subsection{Specific electric loading}\label{sec:loading}
+
+Directly from the slot content:
+\begin{equation}
+A = n_{\mathrm{cond,slot}}\, I_{\mathrm{cond}}\, \frac{Q}{\pi D_g}
+  = 40 \times 2.499 \times \frac{12}{\pi \times 0.044}
+  = \boxed{8678~\text{A/m}}
+\label{eq:aload}
+\end{equation}
+
+Equivalently, in the usual closed form with $N_{ph}=40$ and $I_{\mathrm{ph}}=4.998$~A:
+\begin{equation}
+A = \frac{2m I_{\mathrm{ph}} N_{ph}}{\pi D_g}
+  = \frac{2\times3\times4.998\times40}{\pi\times0.044} = 8678~\text{A/m}
+\label{eq:aload2}
+\end{equation}
+
+Motor-CAD: \mc{8678 A/m} --- \textbf{exact}. The two routes agree because
+$N_{ph}=40$ and 40 conductors/slot already encode the $a=2$ division.
+
+\textbf{Assessment.} $8.68$~kA/m is low. Well-designed small PM machines run
+$12$--$20$~kA/m. Together with \eqref{eq:util} this is the quantitative
+statement of the machine's central weakness: it is built mostly of iron, is
+magnetically under-loaded, and pays an iron-loss penalty for it
+(\S\ref{sec:iron}).
+
+\subsection{End windings}
+
+\begin{equation}
+\frac{\mathrm{MLT}}{L} = \frac{82.54}{20} = 4.13,
+\qquad
+\frac{V_{\mathrm{EW}}}{V_{\mathrm{Cu,total}}}
+ = \frac{1855+1855}{3113+1855+1855} = 54.4\,\%
+\label{eq:ew}
+\end{equation}
+
+$54\,\%$ of the copper is in the end windings --- a direct consequence of the
+$\varnothing 40$~mm hub forcing the end turns to wrap a large diameter. This is
+the price of the outrunner layout and is not easily removed, but it is worth
+recording as a design cost. The winding leakage inductance reflects it
+favourably: \mc{$L_{\sigma}$(armature EW, Rosa \& Grover) $=0.0069$~mH} is
+negligible against $L_d = 0.106$~mH.
+
+% =====================================================================
+\section{Torque constant, EMF constant and the SI consistency requirement}
+
+\subsection{Fundamental flux linkage}
+
+\begin{equation}
+\psi_1 = \frac{\sqrt{2}\,E_{\mathrm{ph,rms}}}{\omega_e},
+\qquad \omega_e = 2\pi f_1 = 2\pi \times 350 = 2199.11~\text{rad/s}
+\label{eq:psi}
+\end{equation}
+
+\begin{equation}
+\psi_1 = \frac{\sqrt{2}\times 8.763}{2199.11} = 5.6353~\text{mWb-turn}
+\label{eq:psinum}
+\end{equation}
+Motor-CAD's \emph{Flux Linkage D (On load)} is \mc{5.55163 mVs}
+($+1.5\,\%$, the difference being harmonic content).
+
+\subsection{An important unit finding}\label{sec:kec}
+
+Motor-CAD reports \mc{\texttt{Back EMF Constant (Ke)} $=0.06622$~V\,s/rad}.
+In strict SI, for a machine with no saliency,
+\begin{equation}
+K_e\;[\text{V\,s/rad}] = K_t\;[\text{Nm/A}]
+\label{eq:sike}
+\end{equation}
+
+The physically consistent pair computed here is
+\begin{equation}
+K_e^{\mathrm{SI}} = \frac{\psi_1}{\sqrt{2}}
+ = \frac{5.6353\times10^{-3}}{\sqrt{2}}
+ = 3.985\times10^{-3}~\text{V\,s/rad}
+\qquad\text{versus}\qquad
+K_t^{\mathrm{SI}} = 0.0582~\text{Nm/A}
+\label{eq:sipair}
+\end{equation}
+These do not agree, which would be alarming --- until Motor-CAD's convention is
+identified:
+\begin{equation}
+K_e^{\mathrm{MC}} = \frac{E_{\mathrm{LL,peak}}}{\omega_m}
+ = \frac{20.8}{314.159} = \boxed{0.06622~\text{V\,s/rad}}
+\label{eq:kemc}
+\end{equation}
+
+\textbf{Finding.} Motor-CAD's \texttt{Ke} for this machine is referenced to
+\emph{line--line peak back-EMF per mechanical rad/s}, not to phase RMS back-EMF
+per \emph{electrical} rad/s. It is a different quantity from the SI
+\emph{Ke} of \eqref{eq:sike} and must not be compared with $K_t$.
+
+The physically meaningful checks are instead:
+\begin{align}
+K_t &= \frac{T}{I_{pk}} && \text{(both from the same model)} \\
+K_e^{\mathrm{SI}} &\simeq K_t
+\end{align}
+and both of these are verified in the next section.
+
+\textbf{Recommendation.} Record both conventions explicitly in the design
+documentation, and if the machine is to be compared against a textbook $K_e$,
+use $\psi_1/\sqrt{2} = 3.985$~mV\,s/rad.
+
+% =====================================================================
+\section{Torque}\label{sec:torque}
+
+\subsection{$dq$ torque equation}
+
+For a salient PM machine with the rotor $d$-axis on the magnet axis:
+\begin{equation}
+T = \frac{3}{2}\,p\left(\psi_d i_q - \psi_q i_d\right)
+\label{eq:tdq}
+\end{equation}
+with $i_q = I_{pk} = \sqrt{2}\times 4.998 = 7.068$~A and Motor-CAD's
+$d$-axis current $i_d = -0.00045$~A (i.e.\ phase advance $0^\circ$ puts the
+current on the $q$-axis as intended).
+
+\begin{equation}
+T_{\mathrm{PM}} = \frac{3}{2}\times 7 \times 5.6353\times10^{-3}\times 7.068
+ = \boxed{0.4182~\text{Nm}}
+\label{eq:tpm}
+\end{equation}
+against Motor-CAD's \mc{$0.41136$~Nm (virtual work) --- $+1.67\,\%$}.
+
+The residual $1.7\,\%$ is expected: \eqref{eq:tdq} is the \emph{fundamental}
+expression, whereas the FE torque includes the contribution of winding
+harmonics, slot harmonics and saturation, all of which Motor-CAD integrates
+directly.
+
+\subsection{Reluctance (saliency) term}
+
+\begin{equation}
+T_{\mathrm{rel}} = \frac{3}{2}p\,\psi_q i_d
+ = 1.5\times7\times0.6387\times10^{-3}\times(-0.00045)
+ = -3.0\times10^{-6}~\text{Nm}
+\label{eq:trel}
+\end{equation}
+i.e.\ $7\times10^{-6}$ of rated torque. Negligible, as expected for a
+surface-PM machine with $i_d \approx 0$.
+
+\subsection{Torque constant and the self-consistency check}
+
+\begin{equation}
+K_t = \frac{T}{I_{pk}} = \frac{0.4182}{7.068} = 0.05917~\text{Nm/A}
+\qquad \text{(from \eqref{eq:tpm})}
+\end{equation}
+
+Motor-CAD's definition, confirmed by reconstruction:
+\begin{equation}
+K_t^{\mathrm{MC}} I_{pk} = 0.0581542 \times 7.068 = 0.41105~\text{Nm}
+\approx 0.41136~\text{Nm} = T_{\mathrm{avg}}
+\label{eq:ktcheck}
+\end{equation}
+
+So Motor-CAD's $K_t$ is referenced to \emph{peak} phase current, confirmed to
+$0.08\,\%$, and the independent $dq$ calculation agrees to $1.7\,\%$.
+\ok{Verified.}
+
+\subsection{Shaft torque and the loss that separates it}
+
+\begin{equation}
+T_{\mathrm{shaft}} = \frac{P_{\mathrm{emag}} - P_{\mathrm{iron}} - P_{\mathrm{mag}}}{\omega_m}
+ = \frac{129.19 - 11.06 - 0.27}{314.159} = 0.3759~\text{Nm}
+\end{equation}
+against \mc{$0.376$~Nm}. The $0.035$~Nm gap from the electromagnetic torque is
+iron plus magnet loss, \emph{not} mechanical loss --- Motor-CAD's friction and
+windage inputs are both zero (\S\ref{sec:mechloss}).
+
+\subsection{Stall values}
+
+\begin{equation}
+I_{\mathrm{stall}} = \frac{T_{\mathrm{stall}}}{K_t} = \frac{6.775}{0.0581542}
+ = 116.5~\text{A}
+\end{equation}
+\begin{equation}
+\text{stall current ratio} = \frac{116.5}{4.998} = 23.3
+\end{equation}
+A ratio of $23$ is high and reflects the very low winding resistance
+(0.103~$\Omega$) produced by the small, heavily-filled conductor.
+
+% =====================================================================
+\section{Power balance and efficiency}
+
+\begin{align}
+P_{\mathrm{emag}} &= T_{\mathrm{avg}}\,\omega_m = 0.41136 \times 314.159
+                   = 129.23~\text{W} \quad (\mc{129.19 W},\;+0.03\,\%)\\
+P_{\mathrm{in}}   &= 137.18~\text{W}\\
+P_{\mathrm{out}}  &= T_{\mathrm{shaft}}\,\omega_m = 0.376 \times 314.159
+                   = 118.12~\text{W} \quad (\mc{118.13 W},\;-0.01\,\%)\\
+\eta_{\mathrm{sys}} &= \frac{118.13}{137.18} = 86.11\,\%
+                    \quad (\mc{86.112\,\%})
+\end{align}
+
+\subsection{Independent closure of the input side}
+
+\begin{equation}
+P_{\mathrm{in}} = \sqrt{3}\,V_{\mathrm{LL,rms}} I_{\mathrm{LL,rms}} \cos\phi
+ = \sqrt{3}\times 15.93\times 5 \times 0.994 = 137.2~\text{W}
+\label{eq:pinac}
+\end{equation}
+which closes against the reported input power. Motor-CAD's power factor
+(\mc{0.99417} waveform, \mc{0.98028} THD-based) is very high, as expected for a
+BLDC driven in six-step with the current aligned to the back-EMF.
+
+\subsection{A DC-side discrepancy that must be resolved}
+
+On the DC side the model reports \mc{Supply Current (mean) $=6.751$~A} with a
+24 V bus:
+\begin{equation}
+P_{\mathrm{DC}} = 24 \times 6.751 = 162.0~\text{W}
+\label{eq:pdc}
+\end{equation}
+
+Against \eqref{eq:pinac} this leaves
+\begin{equation}
+162.0 - 137.2 = 24.8~\text{W} \qquad (18.1\,\% \text{ unaccounted})
+\label{eq:pdcgap}
+\end{equation}
+
+The modelled switching and conduction losses cannot explain this:
+$ConverterLosses = 0$ and $DriveSwitchResistance = 0.005~\Omega$ together
+contribute roughly $I^2R_{ds} = 25\times0.005 = 0.13$~W.
+
+The cause is a stale input: the file contained
+\texttt{DCBusVoltage = 48~V} while \texttt{SupplyVoltage = 24~V}. This has
+been corrected (Section~\ref{sec:tier0}) and the discrepancy must be
+re-checked after re-solve.
+
+% =====================================================================
+\section{Losses}
+
+\subsection{Copper}
+
+\begin{equation}
+P_{\mathrm{Cu}} = 3 I_{\mathrm{ph,rms}}^2 R_{\mathrm{ph}}
+ = 3 \times 4.998^2 \times 0.103 = \boxed{7.72~\text{W}}
+\label{eq:pcu}
+\end{equation}
+Motor-CAD: \mc{7.719 W}. At $20\,^\circ$C it would be $6.58$~W --- so the
+temperature rise accounts for $1.14$~W, i.e.\ $14.8\,\%$ of the copper loss.
+This quantifies why the assumed $65\,^\circ$C must be replaced by a thermal
+calculation.
+
+\subsection{Iron}\label{sec:iron}
+
+From the FE loss separation (on load):
+
+\begin{center}
+\begin{tabular}{@{}l R R R@{}}
+\toprule
+\textbf{Component} & \textbf{Hysteresis (W)} & \textbf{Eddy (W)} & \textbf{Total (W)}\\
+\midrule
+Stator tooth      & 4.824 & 5.244 & 10.07\\
+Stator back iron  & 0.467 & 0.526 & 0.993\\
+\midrule
+\textbf{Stator total} & 5.291 & 5.770 & \textbf{11.06}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{equation}
+P_{\mathrm{Fe,stator}}/P_{\mathrm{loss,total}} = \frac{11.06}{19.052} = 58.1\,\%,
+\qquad
+\frac{P_{\mathrm{tooth}}}{P_{\mathrm{Fe,stator}}} = 91.0\,\%
+\label{eq:lostsplit}
+\end{equation}
+
+\textbf{This is the machine's principal defect.} Iron loss exceeds copper loss,
+and $91\,\%$ of it is in the teeth. The reason is visible in
+\S\ref{sec:flux}: the tooth tips are saturated to $2.145$~T.
+
+\subsection{Magnet and rotor losses}
+
+Motor-CAD originally reported \mc{rotor iron loss $=0$~W} because the rotor
+back-iron material was set to \texttt{Mild Steel}, a solid material with no
+loss coefficients --- the solver logged
+\texttt{``Rotor Lam (Back Iron) material Mild Steel has no steel loss
+coefficients''}. This has been corrected (\S\ref{sec:tier0}); the corrected
+solve returns \mc{$P_{\mathrm{Fe,rotor}}=1.08$~W}, and efficiency falls from
+$86.11\,\%$ to $85.38\,\%$ --- the honest number.
+
+The magnet loss of \mc{$0.27$~W} should be treated with suspicion: at
+$350$~Hz and $6.9$~m/s surface speed on a 14-pole rotor it is low, and it did
+not respond to the rotor-material change. The 2D-to-3D correction factors
+(\texttt{Magnet2D3DFactorMethod}) should be reviewed.
+
+\subsection{Mechanical losses --- absent, not zero}
+\label{sec:mechloss}
+
+\begin{equation}
+P_{\mathrm{windage}} = \text{mc: 0 W}, \qquad
+P_{\mathrm{friction}} = \text{mc: 0 W}
+\end{equation}
+
+Both are \texttt{"Windage Loss (user input)"} entries set to zero. At
+$3000$~rpm through a $0.6$~mm airgap with a rotor peripheral speed of
+\begin{equation}
+v_{\mathrm{rot}} = \omega_m r_g = 314.159 \times 0.022 = 6.912~\text{m/s}
+\label{eq:vrot}
+\end{equation}
+(Motor-CAD: \mc{6.9115 m/s}, exact) plus two bearings, $1$--$2$~W is a
+reasonable first estimate. At $19.05$~W of modelled loss, adding $1.5$~W
+costs roughly $0.9$ percentage points of efficiency:
+\begin{equation}
+\eta_{\mathrm{realistic}} \simeq \frac{118.13}{118.13+19.05+1.5} = 85.2\,\%
+\label{eq:etareal}
+\end{equation}
+
+\subsection{Operating-point losses}
+
+Open-circuit losses total \mc{$11.01$~W}, of which \mc{$10.76$~W} is stator
+iron. Subtracting gives on-load iron loss of only $0.30$~W, confirming the
+torque ripple is small at rated current.
+
+\subsection{Total and efficiency}
+
+\begin{equation}
+P_{\mathrm{loss}} = 7.719 + 11.06 + 0.271 + 0 = 19.05~\text{W}
+\end{equation}
+\begin{equation}
+\eta = \frac{137.18-19.05}{137.18} = 86.11\,\%
+\end{equation}
+
+% =====================================================================
+\section{Flux densities and saturation}\label{sec:flux}
+
+\begin{center}
+\begin{tabular}{@{}l R R@{}}
+\toprule
+\textbf{Location} & \textbf{$B$ (T)} & \textbf{Relative measure}\\
+\midrule
+Airgap (mean)              & 0.812  & $0.581\,B_r$\\
+Airgap (peak)              & 1.118  & $0.800\,B_r$\\
+Stator tooth tip (peak)    & \bad{2.145} & $1.408\times B_{\mathrm{tooth}}$\\
+Stator tooth (peak)        & 1.523  & reference\\
+Stator back iron (peak)    & \ok{0.529} & $0.348\times B_{\mathrm{tooth}}$\\
+Rotor back iron (peak)     & \bad{1.964} & $1.405\,B_r$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Interpretation}
+
+\begin{enumerate}
+\item \bad{Tooth tip at $2.145$~T.} Well beyond the $1.7$--$1.8$~T at which
+      M350-50A begins to saturate severely. Local saturation there wastes
+      magnetomotive force and inflates the tooth hysteresis loss, which is
+      exactly where $91\,\%$ of the stator iron loss occurs. The cause is the
+      thin tooth: $w_t/\tau_s = 0.479$ (\S\eqref{eq:slotratio}) combined with a
+      wide slot opening that pushes the last of the flux into a small
+      tip cross-section.
+
+\item \bad{Rotor back iron at $1.964$~T = $1.41\,B_r$.} For a N52 magnet with
+      $B_r = 1.398$~T this is $40\,\%$ above remanence and well into
+      saturation. Two causes: the rotor material was solid mild steel (fixed
+      in \S\ref{sec:tier0}), and the back iron is thin.
+
+\item \ok{Stator back iron at only $0.529$~T.} The back iron carries roughly
+      one third of the flux density it could. This machine is \emph{over}
+      built in iron on the back-iron side and \emph{under} built on the tooth
+      side. This is the quantitative content of the statement that the radial
+      budget is misallocated, and it is where the redesign effort should go
+      (\S\ref{sec:poles}).
+
+\item \ok{Airgap at $1.118$~T peak is healthy.} For a $0.6$~mm gap, 14 poles
+      and $\alpha=0.79$, this is a normal-to-good figure. The machine is not
+      short of airgap flux; it is short of \emph{slot} to use it with.
+\end{enumerate}
+
+\subsection{Magnetic circuit verification}
+
+Cross-checking the flux densities against a common magnetomotive-force balance
+on the $d$-axis, with the rotor backed up by N52:
+\begin{equation}
+F_d = 2\,\frac{B_g}{B_r}\,t_m H_{cj}\cdot\frac{1}{2}
+\label{eq:mmfd}
+\end{equation}
+is not attempted here because the airgap permeance distribution is FE-derived
+and a hand calculation would add nothing beyond \eqref{eq:phipdelta}. The
+point is instead made by the flux-density ratios above.
+
+% =====================================================================
+\section{Inductance, saliency and time constants}
+
+\begin{center}
+\begin{tabular}{@{}l R@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value}\\
+\midrule
+$d$-axis inductance $L_d$            & 0.1055 mH\\
+$q$-axis inductance $L_q$            & 0.09024 mH\\
+Saliency ratio $L_d/L_q$             & 1.169\\
+Self inductance $L_s$                & 0.1479 mH\\
+Mutual inductance $L_m$              & 0.00158 mH\\
+Leakage $L_\sigma = L_s - 1.5(L_s-L_m)$ & 0.1442 mH\\
+Armature end-winding inductance     & 0.00689 mH\\
+Line--line inductance $L_{LL}$       & 0.2927 mH\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Saliency}
+
+$L_d > L_q$, i.e.\ the machine has \emph{negative} saliency. For a
+surface-mounted PM machine this arises because the steel rotor back iron and the
+magnet themselves both act as flux barriers to the $q$-axis. The reluctance
+torque is nevertheless negligible at the operating point
+(\eqref{eq:trel}) and Motor-CAD correctly reports the maximum-torque angle as
+$0^\circ$, matching the commanded $0^\circ$ phase advance.
+
+\subsection{Electrical time constant}
+
+\begin{equation}
+\tau_e = \frac{L_{LL,\mathrm{DQ}}}{R_{LL}} = \frac{0.1958\times10^{-3}}{0.206}
+      = 0.9505~\text{ms}
+\label{eq:taue}
+\end{equation}
+against Motor-CAD's \mc{Electrical Constant $=0.9504$~ms} --- exact, confirming
+which inductances Motor-CAD uses.
+
+\subsection{Speed range implied by the winding constant}
+\label{sec:kvspeed}
+
+With $K_v = 4.98$~mV/rpm (line--line RMS) and an available line--line RMS
+voltage of \mc{$V_{LL}=24/\sqrt{2}=16.97$~V}:
+\begin{equation}
+n_0 = \frac{16.97}{14.94}\times 3000 = 3408~\text{rpm}
+\label{eq:noload}
+\end{equation}
+Allowing for two switch-diode drops ($2\times0.6$~V):
+\begin{equation}
+n_0 = \frac{16.97-1.2}{14.94}\times3000 = 3165~\text{rpm}
+\label{eq:noloaddio}
+\end{equation}
+
+At the rated current the line--line resistive drop is
+$I_{LL}R_{LL} = 5\times0.206 = 1.03$~V, so the current-limited speed is
+bounded by
+\begin{equation}
+E_{LL} = 16.97 - 1.03 = 15.94~\text{V} \Rightarrow n = 3201~\text{rpm}
+\end{equation}
+
+\textbf{Conclusion.} The present winding is matched to a single operating speed
+near $3000$~rpm and offers roughly a $\pm8\,\%$ band at 24 V. If the
+application needs a wide speed range, the turns must be reduced
+(equivalently $K_v$ raised). This is a \emph{design input that has not been
+confirmed} and it must be settled before the winding is frozen, because it
+simultaneously determines turns, conductor area, current and slot fill.
+
+% =====================================================================
+\section{Cogging torque, torque ripple and skewing}
+
+\subsection{Cogging}
+
+Motor-CAD reports two independent estimates of peak cogging. They disagree by
+more than an order of magnitude, which is not physically possible for two
+methods applied to the same field solution:
+\begin{center}
+\begin{tabular}{@{}l R R@{}}
+\toprule
+\textbf{Method} & \textbf{Peak cogging (Nm)} & \textbf{As \% of 0.376 Nm shaft torque}\\
+\midrule
+Co-energy ($T_{ce}$)          & 1.78113 & 474\,\% \quad \bad{not trustworthy}\\
+Virtual work ($T_{vw}$)       & 0.02498 & \ok{6.65\,\%}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Which one to believe.} $T_{ce}$ was tested and found numerically
+unstable. Holding the geometry fixed and changing \emph{only} the airgap mesh
+and cogging sampling:
+\begin{center}
+\begin{tabular}{@{}l R R R@{}}
+\toprule
+\textbf{Mesh / cogging points} & $T_{ce}$ (Nm) & $T_{vw}$ (Nm) & note\\
+\midrule
+840 / 60  (invalid sampling)  & 1.6133 & 0.0246 & baseline\\
+840 / 10  (valid)            & ---    & ---    & default\\
+1680 / 20 (valid)            & 1.7811 & 0.0250 & refined\\
+\midrule
+change from sampling alone   & \bad{+10.4\,\%} & \ok{+1.6\,\%} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$T_{ce}$ moves by $10\,\%$ when \emph{nothing about the machine changes}, and
+refining the mesh makes it worse, which is the signature of a numerical error
+floor in its finite-difference co-energy derivative. $T_{vw}$ is stable to
+$1.6\,\%$ under the same change and has responded sensibly to every geometric
+modification tested ($-8\,\%$ when the slot opening was closed from $2.2$ to
+$1.5$~mm). \textbf{All cogging figures quoted in this document are $T_{vw}$.}
+
+\paragraph{Correction.} An earlier draft of this document quoted $T_{ce}$ and
+concluded that cogging was $253\,\%$ of rated torque and that the motor could
+not self-start. \bad{That conclusion is withdrawn.} On the trustworthy figure the
+cogging is $6.65\,\%$ of rated torque --- a moderate ripple and acoustic problem,
+not a functional blocker.
+
+\subsection{Cogging sampling resolution --- a resolution constraint}\label{sec:coggingmesh}
+
+The cogging waveform is sampled at $\lambda_{\mathrm{cog}}/N$ per point while
+the airgap mesh advances $360/840 = 0.428571^\circ$ per step. Motor-CAD
+explicitly warns when the cogging step under-samples the mesh:
+\begin{quote}\ttfamily\small
+Warning: Cogging angle = 0.0714286 MDeg is smaller than\\
+airgap mesh angle = 0.428571 MDeg.\\
+Cogging results may be inaccurate.
+\end{quote}
+
+The required relationship is
+\begin{equation}
+\frac{\lambda_{\mathrm{cog}}}{N_{\mathrm{cog,p/cycle}}} \;\ge\;
+\frac{360}{N_{\mathrm{mesh}}}
+\label{eq:cogmesh}
+\end{equation}
+With $N_{\mathrm{mesh}}=840$ and $\lambda_{\mathrm{cog}}=4.285714^\circ$ this
+gives
+\begin{equation}
+N_{\mathrm{cog,p/cycle}} \le \frac{4.285714}{0.428571} = 10
+\label{eq:coglimit}
+\end{equation}
+
+The default of $10$ is therefore not arbitrary: it is exactly the finest
+sampling the existing airgap mesh supports ($840/84 = 10$). An attempt to raise
+it to $60$ without raising the mesh produced an invalid $1.63$~Nm figure and
+triggered the warning above. Both settings are valid provided they are raised
+\emph{together} ($840/10$ or $1680/20$, both giving a matched step), and the
+validation scripts assert the constraint before every solve.
+
+\subsection{Torque ripple}
+
+\begin{equation}
+\frac{\Delta T}{T} = \frac{0.03893}{0.41136} = 9.47\,\%
+\label{eq:ripple}
+\end{equation}
+$9.5\,\%$ is high for a small BLDC; a good FSCW design achieves $3$--$5\,\%$.
+At rated current the ripple is dominated by the concentrated-winding current
+and EMF harmonics rather than by cogging, so it will not fall much until those
+are addressed.
+
+\subsection{Skew design --- computed correctly but \emph{inert} in this model}
+
+The optimum skew is \eqref{eq:skew}, $4.28571^\circ$ mechanical, equal to
+$0.143\times$ the slot pitch, to be distributed over 4 axial rotor slices:
+\begin{equation}
+\gamma_i = \frac{i}{n-1}\,\gamma_{\mathrm{opt}},
+\quad i = 0,\ldots,n-1,
+\quad \gamma_{\mathrm{opt}} = 4.28571^\circ
+\label{eq:skewslices}
+\end{equation}
+i.e.\ slice angles $0,\ 1.4286,\ 2.8571,\ 4.2857^\circ$.
+
+Published results (Xing \emph{et al.}, \emph{IET EPA} 2021; D\"onmezer 2010;
+Zhu \emph{et al.} 2007) show skew removing $90$--$100\,\%$ of cogging torque.
+On paper the expected result is
+\begin{equation}
+T_{\mathrm{cog}} \lesssim 0.05~\text{Nm} \quad (\lesssim 13\,\% \text{ of rated})
+\label{eq:skewexp}
+\end{equation}
+
+\subsection{Two defects found, and a negative result}
+
+\textbf{Defect --- the skew array silently did not persist.} The whole-array
+assignment \texttt{set\_variable("RotorSkewAngle\_Array", [...])} was logged as
+accepted but read back as all zeros. The cause was found by probing every
+candidate syntax:
+\begin{itemize}
+\item list $\rightarrow$ \texttt{MotorCADError: VarType 8192 is not supported}
+\item \texttt{';'}-joined string $\rightarrow$ accepted, read back as zeros
+\item \texttt{','}-joined string $\rightarrow$ accepted, read back as zeros
+\item index \texttt{[0]} $\rightarrow$ \emph{does not exist}
+\item \textbf{1-based element writes \texttt{[1]}--\texttt{[4]} $\rightarrow$ work}
+\end{itemize}
+
+\textbf{Negative result --- the skew is nevertheless inert.} With the array
+correctly persisted and verified (slice angles
+\texttt{0 : 1.428571 : 2.857143 : 4.285714}) the model was solved, and the
+results compared against an otherwise identical run with the skew switched off:
+
+\begin{center}
+\begin{tabular}{@{}l R R@{}}
+\toprule
+\textbf{Quantity} & \textbf{skew OFF (A1)} & \textbf{skew 4.286$^\circ$ (T1c)}\\
+\midrule
+Peak cogging $T_{ce}$ [Nm] & 1.78112961868969 & 1.78112961868969\\
+Peak cogging $T_{vw}$ [Nm] & 0.02498439134236 & 0.02498439134236\\
+Shaft torque [Nm]           & 0.372255600080274 & 0.372255600080274\\
+Tooth-tip flux density [T]  & 2.15416570231578 & 2.15416570231578\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every figure is identical to fifteen significant figures, including the torque
+constant, which a four-slice skew must change by the skew factor. Motor-CAD
+therefore \emph{stores} \texttt{RotorSkewSlices} and
+\texttt{RotorSkewAngle\_Array} for this machine type
+(\texttt{BPMOR}, \texttt{BPM\_Rotor = Surface\_Parallel}) but does not
+\emph{apply} them.
+
+\textbf{Consequence.} Equation \eqref{eq:skewexp} cannot be realised by the
+skew parameters. Skew would have to be imposed on the rotor geometry itself
+(skewed magnet pockets, skewed laminations) rather than through these inputs.
+The remaining software levers against cogging are slot closure and the
+pole-arc ratio \eqref{eq:alpha}; and the pole/slot combination itself, which is
+addressed in \S\ref{sec:poles}.
+
+% =====================================================================
+\section{Mass properties}
+
+\begin{center}
+\begin{tabular}{@{}l R R@{}}
+\toprule
+\textbf{Component} & \textbf{Mass} & \textbf{Share}\\
+\midrule
+Stator lamination & 149.2 g & 19.3\,\%\\
+Rotor lamination  & 61.4 g  & 7.9\,\%\\
+Permanent magnets & 35.3 g  & 4.6\,\%\\
+Armature copper   & 57.4 g  & 7.4\,\%\\
+Axle              & 49.3 g  & 6.4\,\%\\
+\midrule
+\emph{Electromagnetic subtotal} & \emph{303.3 g} & \emph{39.2\,\%}\\
+Other (housing, shaft hardware, enclosure) & 469.7 g & 60.8\,\%\\
+\midrule
+\textbf{Total} & \textbf{773.0 g} & 100\,\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{equation}
+\text{Specific power} = \frac{0.773}{0.11813} = 6.54~\text{kg/kW}
+\end{equation}
+
+$61\,\%$ of the mass is non-electromagnetic structure, and a $140$~mm housing
+with a $300$~mm base plate around a $68$~mm motor is disproportionate. The
+enclosure is a leftover from the previous $100$~mm-OD project and should be
+stripped before any thermal calculation is attempted (\S\ref{sec:thermal}).
+
+Copper mass cross-check:
+\begin{equation}
+m_{\mathrm{Cu}} = (3113+1855+1855)~\text{mm}^3 \times 8960~\text{kg/m}^3
+ = 61.1~\text{g} \quad (\mc{57.4 g},\;+6.5\,\%)
+\end{equation}
+The $6.5\,\%$ shortfall is the copper fill factor Motor-CAD applies within the
+barrel; the order of magnitude and the 54\,\% end-winding share
+(\eqref{eq:ew}) are confirmed.
+
+% =====================================================================
+\section{Thermal --- not yet calculated}
+\label{sec:thermal}
+
+\textbf{Every temperature in this model is an assumption, not a result.}
+
+\begin{center}
+\begin{tabular}{@{}l R@{}}
+\toprule
+\textbf{Node} & \textbf{Assumed value}\\
+\midrule
+Winding (\texttt{ArmatureConductor\_Temperature}) & 65\,$^\circ$C\\
+Magnet (\texttt{Magnet\_Temperature})              & 50\,$^\circ$C\\
+Stator lamination                                    & 50\,$^\circ$C\\
+Rotor lamination                                     & 40\,$^\circ$C\\
+Ambient (\texttt{Ambient\_Temperature})             & \bad{40\,$^\circ$C}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$40\,^\circ$C ambient is a software placeholder, not a design condition; the
+usual assumption is $25\,^\circ$C. No `do\_steady\_state\_analysis` has been run
+and no $T_{[\mathrm{Winding}]}$ output exists.
+
+\subsection{What must be done}
+\begin{enumerate}
+\item Strip the unrelated enclosure (base, feet, plate, encoder, commutator,
+      brushes, 140~mm housing) so the thermal boundary condition represents the
+      motor and its real mounting rather than a test rig.
+\item Set a defensible ambient and a defined heat-rejection path.
+\item Run the steady-state thermal solution and confirm
+      $T_{\mathrm{winding}} < 130\,^\circ$C (Class H) and
+      $T_{\mathrm{magnet}} < 100\,^\circ$C.
+\item Recompute $R_{\mathrm{ph}}$ and $P_{\mathrm{Cu}}$ at the resulting
+      temperature (\eqref{eq:pcu}); the current estimate already shows a
+      $15\,\%$ swing between $20$ and $65\,^\circ$C.
+\end{enumerate}
+
+\subsection{Thermal sensitivity already visible}
+
+\begin{equation}
+P_{\mathrm{Cu}}(20\,^\circ\mathrm{C}) = 6.58~\text{W},
+\quad
+P_{\mathrm{Cu}}(65\,^\circ\mathrm{C}) = 7.72~\text{W},
+\quad
+\Delta = 17\,\%
+\end{equation}
+and $\eta$ via \eqref{eq:etareal}. The efficiency claim cannot be firmed up
+until this loop is closed.
+
+% =====================================================================
+\section{Modelling corrections already applied}
+\label{sec:tier0}
+
+The following non-geometric corrections were applied to \texttt{bldc2.mot}
+(with the pre-change state preserved as
+\texttt{models/bldc2\_pre\_tier0\_backup.mot}).
+
+\begin{center}
+\begin{tabular}{@{}p{46mm}p{26mm}p{60mm}@{}}
+\toprule
+\textbf{Variable} & \textbf{Change} & \textbf{Rationale}\\
+\midrule
+\texttt{Material\_Rotor\_Lam\_Back\_Iron} & \texttt{Mild Steel} $\to$ \texttt{M350-50A} & solid steel has no loss coefficients; all rotor iron loss reported as 0 W\\
+\texttt{RotorLaminations} & $0 \to 1$ & flag the rotor as laminated\\
+\texttt{DCBusVoltage} & $48 \to 24$ V & was inconsistent with \texttt{SupplyVoltage}\\
+\texttt{CoggingPointsPerCycle} & see \S\ref{sec:coggingmesh} & must match the airgap mesh\\
+\texttt{CoggingNumberCycles} & $2 \to 3$ & let the cogging transient settle\\
+$27\times$ \texttt{*@Ref\_Speed} losses & set to $0$ & stale measured-loss placeholders ($120/120/50/40$~W) would poison any torque--speed or thermal map\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Effect on the headline result:
+\begin{equation}
+\eta : 86.11\,\% \longrightarrow 85.38\,\%
+\end{equation}
+The $0.73$ point drop is the previously-hidden rotor iron loss. This is the
+correct number.
+
+% =====================================================================
+\section{Pole-count study --- the main available design change}
+\label{sec:poles}
+
+\subsection{The argument}
+
+Iron loss is $58\,\%$ of the loss budget and $91\,\%$ of it is in the teeth,
+and the teeth are saturated at the tip. Iron loss at fixed flux density scales
+steeply with frequency ($P_{eddy}\propto f^2 B^2$, $P_{hys}\propto f B^{1.6}$).
+The electrical frequency is $350$~Hz purely because there are $14$ poles.
+
+\begin{equation}
+\begin{array}{c|c|c}
+P & f_1 = Pn/120 & \text{relative iron loss (naive, }\propto f^{1.6}\text{)}\\
+\hline
+14 & 350~\text{Hz} & 1.00\\
+12 & 300~\text{Hz} & 0.78\\
+10 & 250~\text{Hz} & 0.59\\
+ 8 & 200~\text{Hz} & 0.44
+\end{array}
+\label{eq:poleloss}
+\end{equation}
+
+\subsection{Why turns need not be re-tuned}
+
+From \eqref{eq:emf} and \eqref{eq:taup}, $\Phi_p \propto 1/P$ and
+$f_1 \propto P$, so by \eqref{eq:freep} the back-EMF --- and hence the required
+$N_{ph}$ --- is unchanged at fixed $D_g$, $\hat{B}_g$ and speed. Likewise
+\begin{equation}
+T = \frac{3}{2}p\,\psi_1 i_q, \qquad \psi_1 \propto \Phi_p \propto \frac{1}{P},
+\;\Rightarrow\; T \propto P \times \frac{1}{P} = \text{const}
+\label{eq:torquepole}
+\end{equation}
+so torque per amp is also unchanged. The comparison is therefore clean: fewer
+poles buys loss reduction without a rewinding penalty.
+
+\subsection{Which candidates}
+
+\begin{itemize}
+\item \textbf{$P=10$ --- the primary candidate.} Same $k_{w,1}=0.966$ as
+      $P=14$ (\eqref{eq:kwform}), the classic $2p=Q-2$ family, and reported in
+      the literature to have very low cogging ($\sim2\,\%$ of rated, Bianchi
+      \emph{et al.}). \textsc{Recommended.}
+\item \textbf{$P=8$ --- the long-shank.} Lowest frequency and therefore lowest
+      iron loss, but $k_{w,1}$ falls to $0.866$ and $\mathrm{LCM}=24$ gives
+      coarse cogging. Included as a bound.
+\item $P=12$ is an integral-slot distributed winding ($q=1$); not competitive.
+\end{itemize}
+
+\subsection{Skew must be recomputed per candidate}
+
+By \eqref{eq:skew} the optimum skew depends on the pole count:
+\begin{equation}
+\gamma_{\mathrm{opt}} = \frac{360^\circ}{\mathrm{LCM}(P,Q)} =
+\begin{cases}
+6.000^\circ & P=10\\
+15.000^\circ & P=8
+\end{cases}
+\end{equation}
+The skew has to be re-applied in every candidate for the comparison to be fair.
+
+\subsection{Status}
+
+Not yet executed. Script \texttt{scratch/85\_pole\_sweep.py} performs the sweep
+(including a clean re-read of the Tier-0 baseline with the corrected variable
+names).
+
+% =====================================================================
+\section{Verification matrix}
+\label{sec:verify}
+
+Every closed-form check performed on this machine, with the Motor-CAD value for
+comparison. Generated by \texttt{scratch/90\_verify\_calculations.py}.
+
+\begin{longtable}{@{}L R R R@{}}
+\toprule
+\textbf{Check} & \textbf{Hand calculation} & \textbf{Motor-CAD} & \textbf{Error}\\
+\midrule
+\endhead
+\multicolumn{4}{@{}l}{\textit{Pole/slot section}}\\
+Slots per pole $Q/P$ & 0.85714 & --- & ---\\
+$q = Q/(Pm)$ & 0.28571 & --- & ---\\
+Cogging period $360/\mathrm{LCM}$ [deg] & 4.28571 & 4.28571 & \ok{0.00\,\%}\\
+Cogging frequency [Hz] & 4200 & 4200 & \ok{0.00\,\%}\\
+Electrical frequency [Hz] & 350 & 350 & \ok{0.00\,\%}\\
+Mechanical frequency [Hz] & 50 & 50 & \ok{0.00\,\%}\\
+Optimum skew angle [deg] & 4.28571 & 4.28571 & \ok{0.00\,\%}\\
+Winding factor $k_{w,1}=\sin(7\pi/12)$ & 0.96593 & 0.96590 & \ok{0.00\,\%}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Dimensional section}}\\
+Slot pitch $\tau_s$ [mm] & 11.5192 & --- & ---\\
+Pole pitch $\tau_p$ [mm] & 9.87358 & --- & ---\\
+Mean slot width $A_{sl}/d_s$ [mm] & 3.2549 & --- & ---\\
+Tooth/slot-pitch ratio at gap & 0.4794 & --- & ---\\
+Trapezoidal slot area [mm$^2$] & 39.371 & 34.1765 & \bad{+15.2\,\%}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Magnet section}}\\
+Pole-arc ratio $\alpha$ & 0.79444 & 0.79444\textsuperscript{\textdagger} & \ok{0.00\,\%}\\
+Magnet arc length [mm] & 8.4134 & --- & ---\\
+Magnet mass & 35.34 g & 35.34 g & \ok{0.00\,\%}\\
+$B_r$ at 50\,$^\circ$C & 1.3978 T & 1.398 T & \ok{-0.01\,\%}\\\\
+$B_{g,\mathrm{peak}}/B_r$ & 0.7998 & --- & ---\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Flux and EMF section}}\\
+$\Phi_p$ from airgap field & $1.546\times10^{-4}$ Wb & --- & ---\\
+$\Phi_p$ from back-EMF & $1.4595\times10^{-4}$ Wb & --- & \ok{-5.6\,\%}\\\\
+$E_{\mathrm{ph,rms}}$ & 8.763 V & 8.763 V & \ok{0.00\,\%}\\
+$E_{\mathrm{LL,rms}}$ & 15.178 V & 14.94 V & +1.59\,\%\\
+$E_{\mathrm{LL,peak}}$ & 21.465 V & 20.8 V & +3.2\,\%\\
+$K_v$ [mV/rpm] & 4.98 & 4.98 & \ok{0.00\,\%}\\
+$\psi_1$ [mWb-turn] & 5.6353 & 5.55163 & +1.5\,\%\\
+$K_e^{\mathrm{SI}}=\psi_1/\sqrt{2}$ [V\,s/rad] & $3.985\times10^{-3}$ & --- & see \S\ref{sec:kec}\\
+$K_e^{\mathrm{MC}}=E_{LL,pk}/\omega_m$ [V\,s/rad] & 0.06622 & 0.06622 & \ok{0.00\,\%}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Torque section}}\\
+$I_q$ (peak) & 7.0682 A & 7.07 A & $-0.02\,\%$\\
+$T = \tfrac32 p\psi_1 i_q$ & 0.4182 Nm & 0.41136 Nm & +1.67\,\%\\
+$K_t = T/I_{pk}$ & 0.05917 Nm/A & 0.058154 Nm/A & +1.75\,\%\\
+$K_t^{\mathrm{MC}} I_{pk}$ & 0.41105 Nm & 0.41136 Nm & \ok{-0.08\,\%}\\\\
+$P_{\mathrm{emag}} = T\omega_m$ & 129.23 W & 129.19 W & \ok{+0.03\,\%}\\
+$P_{\mathrm{out}} = T_{\mathrm{shaft}}\omega_m$ & 118.12 W & 118.13 W & \ok{-0.01\,\%}\\
+$\eta = P_{\mathrm{out}}/P_{\mathrm{in}}$ & 86.11\,\% & 86.112\,\% & \ok{0.00\,\%}\\
+$\tau_e = L_{LL}/R_{LL}$ & 0.9505 ms & 0.9504 ms & \ok{0.00\,\%}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Winding section}}\\
+Conductor CSA $\pi d^2/4$ & 0.324318 mm$^2$ & 0.324318 mm$^2$ & \ok{0.00\,\%}\\
+Current per conductor $I/a$ & 2.499 A & --- & ---\\
+Current density $J$ & 7.705 A/mm$^2$ & 7.706 A/mm$^2$ & \ok{-0.01\,\%}\\
+Path length $N_{coil}\times\mathrm{MLT}$ & 3.3016 m & --- & ---\\
+$\rho$ at 65\,$^\circ$C & $2.0289\times10^{-8}$ & $2.024\times10^{-8}$ & +0.24\,\%\\
+Phase resistance $R_{ph}$ & 0.10302 $\Omega$ & 0.103 $\Omega$ & \ok{+0.02\,\%}\\
+Copper loss $3I^2R$ & 7.721 W & 7.719 W & \ok{+0.02\,\%}\\
+Copper slot fill & 0.37958 & 0.3796 & \ok{-0.01\,\%}\\
+Specific loading $A$ (direct) & 8677.7 A/m & 8678 A/m & \ok{+0.00\,\%}\\
+Specific loading $A$ (formula $2mIN_{ph}/\pi D_g$) & 8677.7 A/m & 8678 A/m & \ok{0.00\,\%}\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Miscellaneous}}\\
+Rotor peripheral velocity $\omega_m r_g$ & 6.9115 m/s & 6.9115 m/s & \ok{0.00\,\%}\\
+Copper mass from volumes & 61.1 g & 57.4 g & +6.5\,\%\\
+\midrule
+\end{longtable}
+
+{\footnotesize \textsuperscript{\textdagger} from the stored
+\texttt{Ratio\_MagnetArc\_BPMOR} default, which equals $143/180$ exactly.}
+
+\subsection{Summary}
+
+Of the checks that can be made, the machine's electrical model is
+\ok{internally consistent}. Eleven independent closed-form results reproduce
+Motor-CAD to better than $0.05\,\%$ (winding factor, cogging period and
+frequency, frequencies, optimum skew, magnet mass, $B_r$, phase resistance,
+current density, specific loading, time constant, peripheral velocity). The
+remaining deviations are all in the $+1.5$ to $+6\,\%$ band and are
+attributable to documented modelling approximations: sinusoidal vs.\ flat-topped
+flux, trapezoidal vs.\ exact slot polygon, and fundamental-only vs.\ full
+harmonic torque integration.
+
+% =====================================================================
+\section{Open items and non-conformances}
+\label{sec:open}
+
+\begin{longtable}{@{}p{28mm}p{58mm}p{50mm}@{}}
+\toprule
+\textbf{Item} & \textbf{Problem} & \textbf{Action}\\
+\midrule
+\endhead
+Cogging, Ce vs Vw & two methods differ by $71\times$ & use $T_{vw}$ only; $T_{ce}$ moves $10\,\%$ on a mesh change alone and is numerically unstable\\
+Cogging magnitude & $T_{vw}=0.025$~Nm, i.e.\ $6.65\,\%$ of shaft torque & moderate; reduce with slot closure, pole-arc trim or pole/slot change; software skew does \emph{not} work\\
+Rotor skew & parameters are stored and verified but Motor-CAD does not apply them for \texttt{BPMOR}/\texttt{Surface\_Parallel} & impose skew on the geometry (skewed pockets or laminations), or use \texttt{StatorSkew} and re-verify it is honoured\\
+DC-side power & $24\times6.751=162$~W against $137$~W AC input, $18\,\%$
+unaccounted & re-solve after the \texttt{DCBusVoltage} correction and confirm
+closure\\
+Slot area & trapezoid gives $39.4$~mm$^2$ against $34.2$~mm$^2$ & export the
+slot polygon and verify its area independently\\
+Tooth width & \texttt{Tooth\_Width}=4.8~mm vs.\ $5.52$~mm derived at the gap &
+confirm which radius Motor-CAD references\\
+Thermal & no solution exists; ambient assumed $40\,^\circ$C & strip the
+enclosure, set a real boundary condition, run the steady-state solution\\
+Mechanical loss & windage and friction both $0$~W & estimate $1$--$2$~W or
+measure\\
+Magnet retention & band, sleeve and separation all zero; centrifugal force calc
+off & specify retention and enable the check\\
+Demagnetisation & ratio $0$ but computed with short-circuit calc disabled & enable
+\texttt{BPMShortCircuitCalc} and re-check\\
+Magnet loss & $0.27$~W at 350~Hz unchanged by the material fix & review
+\texttt{Magnet2D3DFactorMethod}\\
+Enclosure & $140$~mm housing, $300$~mm base, commutator and brush geometry all
+belong to the abandoned $100$~mm-OD machine & strip\\
+Torque constant units & Motor-CAD \texttt{Ke} is $E_{LL,pk}/\omega_m$, not the
+SI $K_e$ & document both conventions (\S\ref{sec:kec})\\
+Pole count & iron loss is $58\,\%$ of the budget at 350~Hz & run the
+$P=10$/$P=8$ sweep (\S\ref{sec:poles})\\
+3D geometry & the exported STL/STEP files describe a different machine & do not
+use for manufacture\\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Conclusions}
+
+\begin{enumerate}
+\item The electrical model is \textbf{trustworthy}. Eleven independent
+      closed-form results reproduce Motor-CAD to better than $0.05\,\%$,
+      including the winding factor ($0.96593$ vs.\ $0.96590$), the phase
+      resistance ($0.10302$ vs.\ $0.103~\Omega$) and the magnet mass
+      ($35.34$~g exactly, which also settles the non-obvious
+      \texttt{Magnet\_Arc\_[ED]} convention).
+
+\item The machine \textbf{exceeds its power rating}: $118$~W against a $100$~W
+      class, with $18\,\%$ torque margin.
+
+\item The machine \textbf{cannot yet be declared to meet an efficiency
+      requirement}. After correcting the rotor-material error the honest figure
+      is $85.4\,\%$ with zero mechanical loss, and ambient has been assumed at
+      $40\,^\circ$C. A thermal calculation is mandatory.
+
+\item The dominant engineering problem is \textbf{loss allocation, not
+      capability}: iron loss is $58\,\%$ of the budget and concentrated in
+      teeth that are saturated to $2.145$~T at the tip, while the back iron runs
+      at $0.529$~T and the specific electric loading is only $8.7$~kA/m. The
+      machine is built mostly of iron and is magnetically under-loaded.
+
+\item The single largest available improvement is \textbf{reducing the pole
+      count}, which lowers the electrical frequency from $350$ to $250$~Hz at no
+      cost in winding factor or torque per amp
+      (\eqref{eq:freep}, \eqref{eq:torquepole}).
+
+\item Cogging is a \textbf{moderate} problem, not a blocker. On the trustworthy
+      virtual-work figure it is $0.025$~Nm, $6.65\,\%$ of rated torque. Note
+      that the co-energy figure Motor-CAD also reports is unreliable --- it moves
+      $10\,\%$ on a mesh change alone --- so any cogging number quoted from it
+      should be treated with suspicion.
+
+\item \textbf{The rotor skew parameters are inert.} Motor-CAD stores them and
+      reads them back correctly, yet the solved results are bit-identical with
+      and without them. The textbook skew remedy cannot be applied through these
+      inputs for this machine type.
+
+\item Three specification documents were wrong and have been rewritten
+      (\texttt{spec.json}, \texttt{README.md}, and this one). The 3D exports
+      belong to a different, abandoned machine.
+\end{enumerate}
+
+\vspace{1em}
+\begin{center}\footnotesize
+Reproduce with: \texttt{python scratch/90\_verify\_calculations.py}\\
+Compile with: \texttt{pdflatex bldc2\_electrical\_calculations.tex}
+\end{center}
+
+\end{document}

@@ -1,31 +1,44 @@
 {
-  "project": "37kw",
+  "project": "37kW PMaSynRM rotor flux-barrier optimization",
   "slug": "37kw",
-  "machine_type": "generic",
-  "description": "Optimize rotor flux-barrier geometry of a 45 kW SynRM. Stator is locked; only rotor barrier parameters may vary.",
+  "machine_type": "PMaSynRM",
+  "description": "Optimize the 4-layer U-shape rotor flux-barrier geometry of the 37 kW PM-assisted synchronous reluctance machine modelled in models/37kw_with_holes.mot. Stator, winding, airgap, shaft and poles are LOCKED; only rotor barrier arrays and rotor skew may vary.",
+  "model_file": "models/37kw_with_holes.mot",
+  "rotor_template": "BPM_Rotor=13 (Interior_UShape), Magnet_Layers=4, UShape_* barrier arrays",
+
   "operating_point": {
     "Shaft_Speed_[RPM]": 3000,
-    "PhaseAdvance": 45,
+    "PhaseAdvance": 65,
     "TorquePointsPerCycle": 30,
     "TorqueNumberCycles": 1,
-    "TorqueCalculation": true
+    "TorqueCalculation": true,
+    "PeakCurrent": 89.095454429505,
+    "RMSCurrent": 63
   },
+  "operating_point_notes": [
+    "RMSCurrent=63 A is the nameplate rated line current from D:/SRM/pdf/37kW 3000 RPM.xlsx (37 kW, 415 V, 63 A, 3000 rpm, 4 pole, 48 slot, 220 mm stack).",
+    "PeakCurrent=89.095 A = 63*sqrt(2) - the amplitude of the rated phase current. Verified present in the model.",
+    "PhaseAdvance=65 EDeg is the model baseline and reproduces the shipped results.csv (125.52 Nm).",
+    "spec previously said PhaseAdvance=45 EDeg; 45 EDeg was inherited from the 45 kW template and is NOT the 37 kW operating point. Model reports PhasorLoadAngle=70.23 EDeg at PA=65.",
+    "PhaseAdvance is an operating-point variable, NOT a free design variable: re-tune it per candidate only inside the MTPA screen, do not let the barrier search optimise it."
+  ],
+
   "targets": [
     {
       "key": "torque",
       "label": "Rated torque (Nm @ 3000 RPM)",
-      "target": 143.0,
+      "target": 117.83,
       "tol_pct": 2.0
     },
     {
       "key": "output_power_kw",
       "label": "Output power (kW)",
-      "target": 45.0,
+      "target": 37.0,
       "tol_pct": 2.0
     },
     {
       "key": "efficiency_pct",
-      "label": "Efficiency IE5 (%)",
+      "label": "Efficiency (%)",
       "min": 96.0
     },
     {
@@ -34,116 +47,123 @@
       "min": 0.85
     }
   ],
-  "params": {
-    "L1_Diameter": {
-      "min": 90,
-      "max": 115,
-      "baseline": 100,
-      "unit": "mm"
+  "targets_notes": [
+    "Rated torque 117.83 Nm and 37.0 kW @ 3000 rpm taken from the direct-measurement report D:/SRM/pdf/37kW 3000 RPM.xlsx (nameplate 37 kW / 63 A / 3000 rpm / 4 pole / 48 slot / 220 mm stack / eta 95.8% / PF 0.99 / Ld 2.54 mH / Lq 8.77 mH).",
+    "output_power_kw is DERIVED by the scorer from torque and speed (shaft_power = T*w). It is therefore fully correlated with torque - do not treat it as an independent objective.",
+    "score_candidate adds |dev%| for tol targets and 2x shortfall% for min targets, so BOTH over- and under-shoot are penalised. The baseline (125.52 Nm) scores ~13.1 purely for being 6.5% over."
+  ],
+
+  "secondary_objectives": {
+    "torque_ripple_pct": {
+      "target_max": 10.0,
+      "baseline": 22.7,
+      "why": "Torque ripple (peak-to-peak/mean) is NOT in the spec targets but the baseline is 22.7% which is unacceptable for a 37 kW machine. Primary quality lever of the barrier optimisation."
     },
-    "L1_Bridge_Thickness": {
-      "min": 1,
-      "max": 6,
-      "baseline": 4,
-      "unit": "mm"
+    "saliency_ratio_lq_over_ld": {
+      "baseline": 6.80,
+      "why": "Baseline SR=6.80 vs measured machine SR=Lq/Ld=8.77/2.54=3.45. Model is far more salient than the real machine - part of the torque overshoot."
     },
-    "L1_Web_Thickness": {
-      "min": 5,
-      "max": 30,
-      "baseline": 17,
-      "unit": "mm"
+    "stator_tooth_tip_flux_density_t": {
+      "target_max": 1.7,
+      "baseline": 1.788,
+      "why": "Baseline stator tooth-tip peak flux density 1.788 T is in deep saturation; a rotor that shifts flux away from the tooth tip buys headroom and lowers iron loss."
     },
-    "L1_Outer_Angle_Offset": {
-      "min": -20,
-      "max": 0,
-      "baseline": -10,
-      "unit": "deg"
-    },
-    "L1_Outer_Thickness": {
-      "min": 2,
-      "max": 8,
-      "baseline": 4,
-      "unit": "mm"
-    },
-    "L1_Inner_Thickness": {
-      "min": 2,
-      "max": 8,
-      "baseline": 5,
-      "unit": "mm"
-    },
-    "L2_Diameter": {
-      "min": 120,
-      "max": 150,
-      "baseline": 130,
-      "unit": "mm"
-    },
-    "L2_Bridge_Thickness": {
-      "min": 1,
-      "max": 6,
-      "baseline": 5,
-      "unit": "mm"
-    },
-    "L2_Web_Thickness": {
-      "min": 20,
-      "max": 70,
-      "baseline": 50,
-      "unit": "mm"
-    },
-    "L3_Diameter": {
-      "min": 145,
-      "max": 175,
-      "baseline": 160,
-      "unit": "mm"
-    },
-    "L3_Bridge_Thickness": {
-      "min": 1,
-      "max": 6,
-      "baseline": 5,
-      "unit": "mm"
-    },
-    "L3_Web_Thickness": {
-      "min": 50,
-      "max": 100,
-      "baseline": 82,
-      "unit": "mm"
+    "phase_advance_for_max_torque_deg": {
+      "target": 45.0,
+      "why": "Results.csv reports 'Phase Advance to give maximum torque = 38.96 EDeg' while the model runs at 65 EDeg. A better rotor should let the drive run closer to MTPA and cut required current."
     }
   },
+
+  "params": {
+    "L1_Diameter":        { "min": 76.0,  "max": 90.0,  "baseline": 80.0,  "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 0 },
+    "L2_Diameter":        { "min": 100.0, "max": 110.0, "baseline": 108.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 1 },
+    "L3_Diameter":        { "min": 126.0, "max": 142.0, "baseline": 134.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 2 },
+    "L4_Diameter":        { "min": 152.0, "max": 164.0, "baseline": 160.0, "unit": "mm",
+                            "array": "UShape_InnerDiameter_Array",   "index": 3 },
+    "L1_Web_Thickness":   { "min": 8.0,   "max": 18.0,  "baseline": 12.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 0 },
+    "L2_Web_Thickness":   { "min": 26.0,  "max": 48.0,  "baseline": 38.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 1 },
+    "L3_Web_Thickness":   { "min": 55.0,  "max": 72.0,  "baseline": 63.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 2 },
+    "L4_Web_Thickness":   { "min": 76.0,  "max": 98.0,  "baseline": 87.0,  "unit": "mm",
+                            "array": "UShape_WebThickness_Array",    "index": 3 },
+    "L1_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.3,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 0 },
+    "L2_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 1 },
+    "L3_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 2 },
+    "L4_Bridge_Thickness":{ "min": 0.8,   "max": 4.0,   "baseline": 2.0,   "unit": "mm",
+                            "array": "UShape_BridgeThickness_Array", "index": 3 },
+    "L1_Inner_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 6.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 0 },
+    "L2_Inner_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 1 },
+    "L3_Inner_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 2 },
+    "L4_Inner_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Inner_Array", "index": 3 },
+    "L1_Outer_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 6.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 0 },
+    "L2_Outer_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 1 },
+    "L3_Outer_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 2 },
+    "L4_Outer_Thickness": { "min": 3.5,   "max": 11.0,  "baseline": 5.1,   "unit": "mm",
+                            "array": "UShape_Thickness_Outer_Array", "index": 3 },
+    "L1_Angle_Offset":    { "min": -45.0, "max": 45.0, "baseline": 0.0, "unit": "deg (Motor-CAD native, wraps mod 360)",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 0 },
+    "L2_Angle_Offset":    { "min": -45.0, "max": 45.0, "baseline": 0.0, "unit": "deg (Motor-CAD native, wraps mod 360)",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 1 },
+    "L3_Angle_Offset":    { "min": -45.0, "max": 45.0, "baseline": 0.0, "unit": "deg (Motor-CAD native, wraps mod 360)",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 2 },
+    "L4_Angle_Offset":    { "min": -45.0, "max": 45.0, "baseline": 0.0, "unit": "deg (Motor-CAD native, wraps mod 360)",
+                            "array": "UShape_OuterAngleOffset_Array", "index": 3 }
+  },
+
+  "params_notes": [
+    "The previous param block (L1_Diameter / L1_Bridge_Thickness / L1_Web_Thickness / L1_Outer_Angle_Offset / L1_Outer_Thickness / L1_Inner_Thickness / L2_* / L3_*) was copied verbatim from projects/synrm_45kw/spec.json and referred to a 215 mm bore / 214 mm rotor / 80 mm shaft machine. NONE of those variable names exist in Motor-CAD and NONE exist in this model. Verified empirically: mc.get_variable('L1_Diameter') -> 'Could not find L1_DIAMETER'.",
+    "The real barrier variables are Motor-CAD ARRAY variables of the Interior_UShape rotor template, accessed with mc.set_array_variable(name, index, value). Index i maps 1:1 to the [i] entry in the .mot text - PROVEN empirically on this model (see scratch/verify_barrier_arrays.log). Do NOT use the 'try index i, else i+1' fallback found in older scripts: on this model index 4 and 5 hold stale default values (78, 90) that would break the monotonic ordering rule.",
+    "Renamed L1_Outer_Angle_Offset -> L1_Angle_Offset to match the optilib L{n}_Angle_Offset convention.",
+    "All bounds are derived from the ACTUAL 37 kW machine: Shaft_Dia=70, RotorDiameter=188, Airgap=1, Stator_bore=190, Pole_Number=4, Slot_Number=48.",
+    "CRITICAL: Motor-CAD ACCEPTS out-of-range barrier values silently at set time (verified: InnerDiameter 300 mm, BridgeThickness -5 mm, AngleOffset 999999 MDeg were all stored). The geometry only fails during the solve. Therefore these bounds are the ONLY guard and must be kept inside the range that has actually been observed to solve.",
+    "OBSERVED HARD LIMIT: UShape_InnerDiameter_Array[3] = 165.5 aborts every FEA stage with 'L4 Outer Magnet Length exceeds available space (2.48mm). FEA may fail to mesh or give misleading results.' L4_Diameter max is therefore set to 164.",
+    "OBSERVED HARD LIMIT: UShape_OuterAngleOffset_Array[0] = -10000 MDeg (-10 deg) aborts with 'Layer 1 Outer Angle Offset too large.' The Angle_Offset bound is therefore kept to +/-15000 MDeg but the practical search should start much closer to 0 and step outward only while solves keep succeeding. Verified separately: Motor-CAD also STORES 999999 MDeg without complaint, so this error only surfaces at solve time.",
+    "UShape_MaxLength_Inner/Outer_Array is the documented read-only envelope ('Maximum length available within the inner/outer U layer section for the specified layer'), but VERIFIED: it does NOT recompute when the barrier inputs change in-session - it only updates during an electromagnetic solve. It cannot be used as a cheap pre-solve feasibility filter. Use the observed bounds above instead.",
+    "Bridge/rib minima are set by MANUFACTURABILITY, not stress. Rotational hoop stress in a 188 mm rotor at 3000 rpm is of order 2 MPa (sigma = rho*omega^2*r^2/3 with rho = 7650 kg/m3, omega = 314 rad/s) - two orders of magnitude below the 320-460 MPa yield of an M235/M270 grade. Panda & Keshri (Adv. Electr. Comput. Eng. 19(4) 2019) used a 0.5 mm tangential rib on a 87 mm rotor at 6000 rpm. 0.8 mm is therefore a die-cutting / lamination-stacking limit, NOT a stress limit. A Motor-CAD Mechanical run has NOT been done.",
+    "UShape_Thickness_Inner/Outer_Array upper bound of 11 mm: Ibrahim et al. (IOP MSE 966 012107, 2020) report a FEM-optimal barrier width of W/r2 = 0.064-0.100 on a 4-pole rotor. With r2 = 94 mm that is 6.0-9.4 mm, versus this machine's current 5.1-6.1 mm (W/r2 = 0.054-0.065), i.e. the barriers are roughly 40 % too thin. That mapping of 'Thickness' to barrier width is an INFERENCE from the parameter name, not a verified geometric identity - treat it as Moderate confidence.",
+    "Web_Thickness bounds remain engineering guesses: the exact geometric definition of UShape_WebThickness_Array is not documented beyond 'The web thickness of the U layer' and was not decodable from the baseline values."
+  ],
+
   "order_chains": [
-    [
-      "L1_Diameter",
-      "L2_Diameter",
-      "L3_Diameter"
-    ]
+    ["L1_Diameter", "L2_Diameter"],
+    ["L2_Diameter", "L3_Diameter"],
+    ["L3_Diameter", "L4_Diameter"]
   ],
+
   "minimums": [
-    {
-      "param": "L1_Diameter",
-      "min": 80,
-      "reason": "must exceed shaft diameter (80 mm)"
-    },
-    {
-      "param": "L1_Bridge_Thickness",
-      "min": 1,
-      "reason": "mechanical minimum"
-    },
-    {
-      "param": "L2_Bridge_Thickness",
-      "min": 1,
-      "reason": "mechanical minimum"
-    },
-    {
-      "param": "L3_Bridge_Thickness",
-      "min": 1,
-      "reason": "mechanical minimum"
-    }
+    { "param": "L1_Diameter", "min": 74.0, "reason": "must clear the 70 mm shaft" },
+    { "param": "L1_Bridge_Thickness", "min": 0.8, "reason": "mechanical minimum" },
+    { "param": "L2_Bridge_Thickness", "min": 0.8, "reason": "mechanical minimum" },
+    { "param": "L3_Bridge_Thickness", "min": 0.8, "reason": "mechanical minimum" },
+    { "param": "L4_Bridge_Thickness", "min": 0.8, "reason": "mechanical minimum" },
+    { "param": "L1_Inner_Thickness", "min": 3.5, "reason": "rib must survive lamination stacking" },
+    { "param": "L1_Outer_Thickness", "min": 3.5, "reason": "rib must survive lamination stacking" }
   ],
+
   "maximums": [
-    {
-      "param": "L3_Diameter",
-      "max": 214,
-      "reason": "must be below rotor diameter (214 mm)"
-    }
+    { "param": "L4_Diameter", "max": 164.0, "reason": "OBSERVED: 164 solves, 165.5 aborts every FEA stage with 'L4 Outer Magnet Length exceeds available space (2.48mm)'" },
+    { "param": "L2_Diameter", "max": 110.0, "reason": "OBSERVED: 114 aborts with 'L2 Outer Magnet Length exceeds available space'. 108 solves. The magnet pockets and the barriers share space, so L2 is far tighter than the naive back-iron limit." },
+    { "param": "L3_Diameter", "max": 142.0, "reason": "OBSERVED: 140 solves; pushing it out raises torque but wrecks torque ripple (22.7 -> 32.8 %)" },
+    { "param": "L1_Diameter", "max": 90.0, "reason": "OBSERVED: 84 solves; ripple gets slightly worse (22.7 -> 24.0 %)" },
+    { "param": "L1_Angle_Offset", "max": 2500.0, "reason": "OBSERVED: -2000 MDeg solves and cuts ripple 22.7 -> 7.5 %; -4000 aborts with 'Layer 1 Outer Angle Offset too large'" },
+    { "param": "L1_Web_Thickness", "min": 8.0, "reason": "OBSERVED: L3_Web 45 (baseline 63) aborts with 'Layer 3 Outer Angle Offset too large', so web thickness is tightly coupled to the barrier end geometry" }
   ],
+
   "locked": [
     "Stator_Lam_Dia",
     "Stator_bore",
@@ -155,15 +175,53 @@
     "Slot_Opening",
     "Tooth_Tip_Angle",
     "Sleeve_Thickness",
-    "WireDiameter",
-    "Copper_Slot_Fill",
     "Liner_Thickness",
     "EWdg_Fill",
     "Pole_Number",
-    "RotorType_Str",
-    "Barrier_Layers",
     "Airgap",
-    "Shaft_Dia"
+    "Shaft_Dia",
+    "RotorDiameter",
+    "Magnet_Layers",
+    "MagnetThickness_Array",
+    "MagnetBarWidth_Array"
   ],
-  "notes": "Rotor diameter 214 mm is derived (215 mm bore - 2x0.5 mm airgap). Control angle 45 deg electrical is fixed."
+  "locked_notes": [
+    "Removed RotorType_Str and Barrier_Layers - neither variable exists in Motor-CAD nor in this model (verified).",
+    "Removed WireDiameter and Copper_Slot_Fill - not retrievable via get_variable on this model (verified: 'Could not find').",
+    "Added RotorDiameter, Magnet_Layers, MagnetThickness_Array, MagnetBarWidth_Array - these exist and change the magnet/rotor template, which is outside the flux-barrier scope of this project."
+  ],
+
+  "bounds_probe_results": {
+  "note": "scratch/runs/barrier_bounds.csv - 11 candidates, 8 solved, 3 FEA aborts. This is the evidence behind the bounds above.",
+  "baseline":      { "T": 125.52, "eff": 98.26, "ripple": 22.72, "SR": 6.80, "cost": 620.6 },
+  "L4_Diameter=162":  { "T": 125.75, "eff": 98.27, "ripple": 23.46, "SR": 6.84, "cost": 655.0 },
+  "L4_Diameter=164":  { "T": 126.29, "eff": 98.27, "ripple": 24.44, "SR": 6.95, "cost": 704.5 },
+  "L3_Diameter=140":  { "T": 127.26, "eff": 98.27, "ripple": 32.78, "SR": 6.93, "cost": 1063.0, "verdict": "worst ripple of the probe" },
+  "L1_Diameter=84":   { "T": 126.50, "eff": 98.26, "ripple": 23.95, "SR": 6.74, "cost": 687.9 },
+  "L2_Diameter=114":  { "verdict": "FEA ABORT - L2 Outer Magnet Length exceeds available space" },
+  "L1_Angle_Offset=-2000": { "T": 95.95, "eff": 97.59, "ripple": 7.52, "SR": 5.46, "cost": 343.2, "verdict": "BY FAR the best: ripple 22.7 -> 7.5 % (-67 %) for -24 % torque" },
+  "L1_Angle_Offset=-4000": { "verdict": "FEA ABORT - Layer 1 Outer Angle Offset too large" },
+  "L1_Bridge_Thickness=1.0": { "T": 126.53, "eff": 98.26, "ripple": 21.89, "SR": 6.74, "cost": 604.0, "verdict": "best non-angle result: thinner bridge slightly helps both" },
+  "L2_Inner_Thickness=7.0":  { "T": 127.05, "eff": 98.25, "ripple": 21.46, "SR": 6.99, "cost": 595.4, "verdict": "thickest barrier = most torque AND least ripple AND highest saliency; confirms the Ibrahim W/r2 normalisation" },
+  "L3_Web_Thickness=45.0":   { "verdict": "FEA ABORT - Layer 3 Outer Angle Offset too large (web thickness feeds into the barrier end angle check)" }
+  },
+
+  "primary_finding": "UShape_OuterAngleOffset_Array[0] - a 2 degree offset of ONLY the first (innermost) barrier end - cuts torque ripple from 22.7 % to 7.5 %, a 67 % reduction, at a cost of 24 % torque. This is the single most powerful knob in the template and it costs exactly one variable. It is also the published Bianchi/Bolognani/Bon/Da Pre technique. Because torque moves almost linearly with the offset near zero (125.52 Nm at 0 deg, 95.95 Nm at -2 deg, i.e. about -14.8 Nm/deg), a partial offset of roughly -0.5 deg should land close to the 117.83 Nm target while still cutting ripple substantially. Run --phase angle to resolve this.",
+
+  "angle_offset_units_CORRECTION": {
+    "what_the_parameter_database_says": "UShape_OuterAngleOffset_Array units = MDeg (source ActiveXParameters.xlsx).",
+    "what_it_actually_is": "DEGREES, wrapping mod 360. The database unit label is WRONG for this variable.",
+    "proof": "Clean-session test, one fresh Motor-CAD per case, models/37kw_with_holes.mot, PhaseAdvance 65, 3000 rpm. Setting the array to 0, 360, 720, 1800 and 3600 gives BIT-IDENTICAL results every time: ShaftTorque 125.52 Nm, OutputPower 39.43 kW, MotorEfficiency 98.26 %, WaveformPowerFactor 0.99664, TorqueRippleMsVw 28.52 Nm (22.72 %), SR 6.80, PeakLineLineVoltage 584.9 V. Reproduce with scratch/diag_angle_units.py.",
+    "why_it_matters": "A sweep run at 'MDeg' steps of 250 was in fact stepping 250 DEGREES, i.e. wrapping all the way round the circle. That is why the response looked chaotic and non-monotonic (torque fell 36 % for a '0.25 deg' step) and why the feasible set was fragmented (90 deg and 180 deg fail, 360 deg works). Every 'mdeg' conclusion in this project before this note is void.",
+    "corrected_bounds": "-45 .. +45 deg. Outside about +/-45 deg the barrier end crosses a neighbour and the FEA aborts with 'Layer N Outer Angle Offset too large'.",
+    "remap_of_the_old_data": "The earlier 'mdeg' sweep values map to degrees as: +250 -> 250 (=-110), +1250 -> 170, +2500 -> 340 (=-20), -1250 -> 190, -2000 -> 160, 360 -> 0.",
+    "best_points_in_true_degrees": {
+      "340 deg == -20 deg": { "T": 100.92, "ripple": 5.14, "eff": 97.74, "PF": 0.9172, "SR": 5.70 },
+      "160 deg": { "T": 95.95, "ripple": 7.52, "eff": 97.59, "PF": 0.8800, "SR": 5.46 },
+      "0 deg (baseline)": { "T": 125.52, "ripple": 22.72, "eff": 98.26, "PF": 0.9966, "SR": 6.80 }
+    },
+    "next_action": "Re-sweep the first-barrier end angle over -45..+45 DEGREES at small steps. -20 deg is the current best ripple point (5.14 %) and needs +16.9 Nm of torque added back to reach the 117.83 Nm target."
+  },
+
+  "notes": "Baseline (models/37kw_with_holes.mot, PhaseAdvance 65, 3000 rpm, 89.095 A peak / 63 A rms): ShaftTorque 125.52 Nm, OutputPower 39.43 kW, MotorEfficiency 98.26%, WaveformPowerFactor 0.99664, TorqueRippleMsVw 28.52 Nm (=22.7%), Ld 1.948 mH, Lq 13.244 mH (SR 6.80), ConductorLoss 424.9 W, StatorIronLoss_Total 251.4 W, RotorIronLoss_Total 21.0 W, CoggingPeriod 7.5 mDeg, PhasorLoadAngle 70.23 deg. EMag solve takes ~150 s on this machine. IMPORTANT: the adaptive-template rotor cooling holes do NOT execute on a headless load, so this and every other result in the project is for a HOLE-FREE rotor (Weight_Total_Rotor_Lam = 25.0944 kg, versus 25.09 kg in results.csv, whereas the 8 holes would remove 0.381 kg)."
 }

@@ -1,0 +1,686 @@
+% =====================================================================
+%  THEORETICAL ELECTRICAL CALCULATION
+%  Surface-PM outrunner, 14 poles / 12 slots
+%  Magnet 30 mm (axial) x 8 mm (tangential) x 3 mm (radial), grade N42
+%  Independent first-principles derivation. No simulation data.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext}        % Times-based text: clean, legible, professional
+\usepackage{newtxmath}        % matching maths
+\usepackage{amsmath}
+% amssymb is deliberately NOT loaded: newtxmath already supplies the AMS symbol
+% set including \mathbb, and loading both raises
+%   ! LaTeX Error: Command `\Bbbk' already defined.
+\usepackage{booktabs}         % clean table rules
+\usepackage{longtable}        % multipage tables
+\usepackage{array}
+\usepackage[margin=22mm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{enumitem}
+
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Theoretical Electrical Calculation}
+\rhead{\small 14-pole SPM, magnet 30$\times$8$\times$3~mm}
+\cfoot{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\perm}{}
+
+\begin{document}
+
+% ---------------------------------------------------------------- TITLE
+\begin{titlepage}
+\centering
+\vspace*{18mm}
+{\LARGE\bfseries Theoretical Electrical Calculation\\[6pt]}
+{\large Surface-Permanent-Magnet Outrunner\\[4pt]}
+{\large 14 Poles / 12 Slots, Magnet $30\times8\times3$~mm}\\[16pt]
+\rule{0.72\textwidth}{0.8pt}\\[14pt]
+{\normalsize
+First-principles derivation.\par
+Independent of finite-element simulation.\par
+Prepared for subsequent validation against simulation.\par}
+\vfill
+\begin{tabular}{@{}ll@{}}
+\textbf{Poles} $P$          & $14$ \quad ($p = 7$) \\
+\textbf{Slots} $Q$          & $12$ \\
+\textbf{Phases} $m$         & $3$ \\
+\textbf{Magnet}             & $30\times8\times3$~mm, grade N42 \\
+\textbf{Airgap} $g$         & $0.6$~mm \\
+\textbf{Stack length} $L$   & $30$~mm \\
+\textbf{Rated speed} $n$    & $3000$~rpm \\
+\textbf{Supply} $V_{dc}$    & $24$~V \\
+\textbf{Rated phase current}& $5$~A rms \\
+\end{tabular}
+\vspace{14mm}
+{\small All quantities in SI unless a unit is shown. Lengths in millimetres
+where marked.\\[3pt]
+Magnetic constants: $\mu_0 = 4\pi\times10^{-7}$~H/m.}
+\end{titlepage}
+
+% ---------------------------------------------------------------- 0
+\section{Data and Symbols}
+
+\begin{longtable}{@{}p{22mm}p{58mm}p{52mm}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Definition} & \textbf{Value} \\
+\midrule
+\endhead
+$P$, $p$          & number of poles, pole pairs ($p=P/2$)            & $14$, $7$ \\
+$Q$               & number of stator slots                            & $12$ \\
+$m$               & number of phases                                  & $3$ \\
+$r_\delta$        & rotor surface radius (magnet inner radius)        & $22.6$~mm \\
+$g$               & airgap length                                     & $0.6$~mm \\
+$L$               & stack length                                      & $30$~mm \\
+$w_m$             & magnet tangential width                           & $8$~mm \\
+$t_m$             & magnet radial thickness                           & $3$~mm \\
+$l_m$             & magnet axial length                               & $30$~mm \\
+$B_r$             & magnet remanence at $20\,^{\circ}$C               & $1.42$~T \\
+$\mu_r$           & magnet recoil relative permeability              & $1.05$ \\
+$\alpha_B$        & remanence temperature coefficient                & $-0.11\,\%/^{\circ}$C \\
+$t_b$             & rotor back-iron radial depth                      & $3$~mm \\
+$d_{sl}$          & stator slot depth                                 & $10.5$~mm \\
+$b_t$             & stator tooth width                                & $4.8$~mm \\
+$b_o$             & stator slot opening width                         & $2.2$~mm \\
+$N_{ph}$          & turns per parallel path                           & $40$ \\
+$N_{par}$         & number of parallel paths                          & $2$ \\
+$I$               & rated phase current (rms)                         & $5$~A \\
+$J$               & design peak conductor current density             & $10$~A/mm\textsuperscript{2} \\
+$\Delta T_{cu}$    & winding temperature rise above ambient            & $45$~K \\
+$t_{sl}$          & stator lamination thickness                       & $0.35$~mm \\
+$\sigma$          & flux-leakage factor                               & $0.92$ \\
+\bottomrule
+\end{longtable}
+
+% ---------------------------------------------------------------- 1
+\section{Geometry}
+
+\subsection{1.1 Radial dimensions}
+
+\begin{align}
+r_1 &= r_\delta = 22.6 \ \mathrm{mm} \label{eq:r1}\\
+r_m &= r_1 + \frac{t_m}{2} = 22.6 + 1.5 = 24.1 \ \mathrm{mm} \label{eq:rm}\\
+r_2 &= r_1 + t_m = 22.6 + 3.0 = 25.6 \ \mathrm{mm}\\
+r_3 &= r_2 + t_b = 25.6 + 3.0 = 28.6 \ \mathrm{mm}\\
+D_{rotor} &= 2r_3 = 57.2\ \mathrm{mm}\\
+r_{bore} &= r_1 - g = 22.6 - 0.6 = 22.0\ \mathrm{mm}\\
+D_{bore} &= 2r_{bore} = 44.0\ \mathrm{mm}\\
+r_{slot,b} &= r_{bore} - d_{sl} = 22.0 - 10.5 = 11.5\ \mathrm{mm}
+\end{align}
+
+\subsection{1.2 Pole pitch and slot pitch}
+
+\begin{align}
+\tau_m &= \frac{2\pi r_m}{P} = \frac{2\pi \times 24.1}{14} = 10.8161\ \mathrm{mm}\\
+\tau_1 &= \frac{2\pi r_1}{P} = \frac{2\pi \times 22.6}{14} = 10.1429\ \mathrm{mm}\\
+\tau_2 &= \frac{2\pi r_2}{P} = \frac{2\pi \times 25.6}{14} = 11.4893\ \mathrm{mm}\\
+\tau_s &= \frac{\pi D_{bore}}{Q} = \frac{\pi \times 44}{12} = 11.5192\ \mathrm{mm}
+\end{align}
+
+\subsection{1.3 Pole-arc ratio and inter-pole gap}
+
+\begin{align}
+\alpha &= \frac{w_m}{\tau_m} = \frac{8.0000}{10.8161} = 0.73964\\[4pt]
+g_{p,min} &= \tau_1 - w_m = 10.1429 - 8.0000 = 2.1429\ \mathrm{mm}\\
+g_{p,max} &= \tau_2 - w_m = 11.4893 - 8.0000 = 3.4893\ \mathrm{mm}\\
+\frac{g_{p,min}}{\tau_1} &= \frac{2.1429}{10.1429} = 0.21127
+\end{align}
+
+The narrowest section is at the magnet inner face because the pole pitch is
+smallest there.
+
+\subsection{1.4 Mechanical angles}
+
+\begin{align}
+\text{pole pitch} &= \frac{360^{\circ}}{P} = \frac{360^{\circ}}{14} = 25.7143^{\circ}\\
+\text{slot pitch} &= \frac{360^{\circ}}{Q} = \frac{360^{\circ}}{12} = 30.0000^{\circ}\\
+\mathrm{lcm}(P,Q) &= 84\\
+\lambda_{cog} &= \frac{360^{\circ}}{\mathrm{lcm}(P,Q)} = \frac{360^{\circ}}{84} = 4.2857^{\circ}
+\end{align}
+
+% ---------------------------------------------------------------- 2
+\section{Magnet Circuit and Airgap Flux Density}
+
+\subsection{2.1 Effective areas}
+
+\begin{align}
+A_m &= w_m\,l_m = 8.0 \times 30.0 = 240.000\ \mathrm{mm}^2 = 2.40000\times10^{-4}\ \mathrm{m}^2\\
+A_\delta &= \tau_1\,L = 10.1429 \times 30.0 = 304.286\ \mathrm{mm}^2 = 3.04286\times10^{-4}\ \mathrm{m}^2
+\end{align}
+
+\subsection{2.2 Magnet operating point}
+
+Remanence at the operating temperature, with $\Delta T_{cu}=45$~K:
+
+\begin{align}
+B_{r,T} &= B_r\left(1 + \alpha_B \Delta T\right) \label{eq:brT}\\
+       &= 1.42\left(1 + (-0.11\times10^{-2})(45)\right)\\
+       &= 1.42 \times 0.9505 = 1.3497\ \mathrm{T} \label{eq:brTv}
+\end{align}
+
+The magnet operates on its recoil line, so the effective coercivity follows from
+the recoil permeability $\mu_r$:
+
+\begin{align}
+H_c &= \frac{B_{r,T}}{\mu_0\mu_r} = \frac{1.3497}{(4\pi\times10^{-7})(1.05)} = 1022.92\ \mathrm{kA/m}\\[4pt]
+F_m &= H_c\,t_m = (1.02292\times10^{6})(3.0\times10^{-3}) = 3068.76\ \mathrm{A\cdot turn} \label{eq:fm}
+\end{align}
+
+\subsection{2.3 Reluctances and flux}
+
+\begin{align}
+\mathcal{R}_m &= \frac{t_m}{\mu_0\mu_r A_m} = \frac{3.0\times10^{-3}}{(4\pi\times10^{-7})(1.05)(2.4\times10^{-4})} = 9.4735\times10^{6}\ \mathrm{A/Wb}\\[4pt]
+\mathcal{R}_\delta &= \frac{g}{\mu_0 A_\delta} = \frac{0.6\times10^{-3}}{(4\pi\times10^{-7})(3.04286\times10^{-4})} = 1.5691\times10^{6}\ \mathrm{A/Wb}\\[4pt]
+\frac{\mathcal{R}_\delta}{\mathcal{R}_m} &= 0.1656
+\end{align}
+
+Flux per pole with no leakage:
+
+\begin{align}
+\Phi_0 &= \frac{F_m}{\mathcal{R}_m+\mathcal{R}_\delta} = \frac{3068.76}{9.4735\times10^{6}+1.5691\times10^{6}} = 2.7790\times10^{-4}\ \mathrm{Wb}\\[4pt]
+B_{\delta,0} &= \frac{\Phi_0}{A_\delta} = \frac{2.7790\times10^{-4}}{3.04286\times10^{-4}} = 0.9133\ \mathrm{T} \label{eq:b0}
+\end{align}
+
+Equivalently, substituting $F_m = B_{r,T}t_m/(\mu_0\mu_r)$ and eliminating the
+reluctances gives the closed form
+
+\begin{equation}
+B_{\delta,0} \;=\; \frac{B_{r,T}\,t_m\,A_m}{t_m A_\delta + \mu_r g A_m}
+\;=\; \frac{(1.3497)(3.0\times10^{-3})(2.4\times10^{-4})}{(3.0\times10^{-3})(3.04286\times10^{-4})+(1.05)(0.6\times10^{-3})(2.4\times10^{-4})}
+\;=\; 0.9133\ \mathrm{T}
+\end{equation}
+
+\subsection{2.4 Leakage factor}
+
+With a leakage factor $\sigma$, the useful flux and the mean airgap flux density
+follow directly:
+
+\begin{align}
+B_\delta &= \sigma\,B_{\delta,0} \label{eq:bdelta}\\
+\Phi_p &= B_\delta A_\delta \label{eq:phip}
+\end{align}
+
+\begin{center}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\sigma$ & $B_\delta$ (T) & $\Phi_p$ (Wb) & $B_\delta/B_{r,20}$ & $B_\delta/B_{r,T}$ & $B_m$ (T) \\
+\midrule
+1.00 & 0.9133 & $2.7790\times10^{-4}$ & 0.6431 & 0.6768 & 1.1579 \\
+0.95 & 0.8676 & $2.6401\times10^{-4}$ & 0.6109 & 0.6430 & 1.1004 \\
+\textbf{0.92} & \textbf{0.8402} & $\mathbf{2.5567\times10^{-4}}$ & \textbf{0.5917} & \textbf{0.6225} & \textbf{1.0653} \\
+0.90 & 0.8220 & $2.5018\times10^{-4}$ & 0.5790 & 0.6091 & 1.0420 \\
+0.85 & 0.7763 & $2.3627\times10^{-4}$ & 0.5467 & 0.5751 & 0.9841 \\
+0.80 & 0.7306 & $2.2236\times10^{-4}$ & 0.5145 & 0.5413 & 0.9261 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$B_m = \Phi_p/(w_m l_m)$ is the flux density directly beneath the magnet over its
+own footprint.
+
+% ---------------------------------------------------------------- 3
+\section{Fundamental Flux per Pole}
+
+The airgap flux is taken as rectangular over the pole arc $\alpha$. The
+deviation factor relating the fundamental component to the total pole flux is
+
+\begin{equation}
+k_d \;=\; \frac{4}{\pi^2\alpha}\sin(\pi\alpha)
+\end{equation}
+
+\begin{align}
+k_d &= \frac{4}{\pi^2 \times 0.73964}\sin\left(\pi \times 0.73964\right) = 0.39986 \label{eq:kd}\\
+\Phi_{p1} &= k_d\,\Phi_p = 0.39986 \times 2.5567\times10^{-4} = 1.0223\times10^{-4}\ \mathrm{Wb} \label{eq:phip1}
+\end{align}
+
+For $\alpha = 0.5$ this expression gives $4/\pi^2 \approx 0.405$ relative to the
+square-wave value, confirming the conventional result.
+
+% ---------------------------------------------------------------- 4
+\section{Electrical Frequency}
+
+\begin{equation}
+f_e \;=\; \frac{P\,n}{120}
+\end{equation}
+
+\begin{center}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+$n$ (rpm) & $f_e = Pn/120$ (Hz) & $\omega_e = 2\pi f_e$ (rad/s) \\
+\midrule
+1000 & 116.67 & 733.04 \\
+1500 & 175.00 & 1099.56 \\
+2000 & 233.33 & 1466.08 \\
+2500 & 291.67 & 1832.60 \\
+3000 & \textbf{350.00} & \textbf{2199.11} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------- 5
+\section{Winding and Back-EMF}
+
+\subsection{5.1 Winding factor}
+
+For the fractional-slot concentrated winding of the $2p = Q\pm2$ family
+(here $2p = 14 = Q+2$):
+
+\begin{equation}
+k_w \;=\; \sin\!\left(\frac{p\pi}{Q}\right) \;=\; \sin\!\left(\frac{7\pi}{12}\right) \;=\; 0.96593
+\end{equation}
+
+\subsection{5.2 Flux linkage}
+
+\begin{equation}
+\Psi_1 \;=\; N_{ph}\,k_w\,\Phi_{p1} \;=\; (40)(0.96593)(1.0223\times10^{-4}) \;=\; 3.9499\ \mathrm{mWb\cdot turn}
+\end{equation}
+
+\subsection{5.3 Induced voltage}
+
+\begin{equation}
+E_{ph,rms} \;=\; \frac{\omega_e\,\Psi_1}{\sqrt{2}}
+\qquad\qquad
+E_{LL,rms} \;=\; \sqrt{3}\,E_{ph,rms}
+\qquad\qquad
+E_{LL,peak} \;=\; \sqrt{2}\,E_{LL,rms}
+\end{equation}
+
+\begin{center}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$n$ (rpm) & $f_e$ (Hz) & $\omega_e$ (rad/s) & $E_{ph,rms}$ (V) & $E_{LL,rms}$ (V) & $E_{LL,peak}$ (V) & $K_e$ (mV$\cdot$s/rad) \\
+\midrule
+1000 & 116.67 & 733.04  & 2.0474 & 3.5462  & 5.0151  & 47.890 \\
+1500 & 175.00 & 1099.56 & 3.0711 & 5.3193  & 7.5226  & 47.890 \\
+2000 & 233.33 & 1466.08 & 4.0948 & 7.0924  & 10.0301 & 47.890 \\
+2500 & 291.67 & 1832.60 & 5.1185 & 8.8654  & 12.5376 & 47.890 \\
+3000 & 350.00 & 2199.11 & \textbf{6.1422} & \textbf{10.6385} & \textbf{15.0452} & 47.890 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$K_e = E_{LL,peak}/\omega_{mech}$ is independent of speed, as required.
+
+\subsection{5.4 Voltage and speed capability}
+
+For a six-step inverter the applied line voltage has fundamental amplitude
+
+\begin{equation}
+V_1 \;=\; \frac{2\sqrt{2}}{\pi}\,V_{dc} \;=\; 0.9003 \times 24 = 21.6076\ \mathrm{V}
+\end{equation}
+
+\begin{align}
+\frac{V_1}{E_{LL,rms}} &= \frac{21.6076}{10.6385} = 2.0311 \label{eq:volt}\\
+n_{max} &= n_{N}\,\frac{V_{dc}}{E_{LL,rms}} = 3000\times\frac{24}{10.6385} = 6767.8\ \mathrm{rpm} \label{eq:nmax}\\
+V_{dc,\;req} &= \frac{E_{LL,rms}}{0.9003} = \frac{10.6385}{0.9003} = 11.82\ \mathrm{V}
+\end{align}
+
+% ---------------------------------------------------------------- 6
+\section{Inductances}
+
+Using an effective area intermediate between the magnet and pole faces,
+
+\begin{equation}
+A_{eff} \;=\; \frac{A_m + A_\delta}{2} = \frac{240.000 + 304.286}{2} = 272.143\ \mathrm{mm}^2 = 2.72143\times10^{-4}\ \mathrm{m}^2
+\end{equation}
+
+\begin{align}
+L_q &= \frac{\mu_0 N_{ph}^2 k_w^2 A_{eff}}{g} \label{eq:lq}\\[4pt]
+    &= \frac{(4\pi\times10^{-7})(40)^2(0.96593)^2(2.72143\times10^{-4})}{0.6\times10^{-3}}
+     = 0.8509\ \mathrm{mH}\\[8pt]
+L_m &= \frac{\mu_0 N_{ph}^2 k_w^2 A_{eff}}{t_m/\mu_r + g} \label{eq:lm}\\[4pt]
+    &= \frac{(4\pi\times10^{-7})(40)^2(0.96593)^2(2.72143\times10^{-4})}{(3.0\times10^{-3})/1.05 + 0.6\times10^{-3}}
+     = 0.1477\ \mathrm{mH}\\[8pt]
+L_d &= L_q - L_m = 0.8509 - 0.1477 = 0.7032\ \mathrm{mH} \label{eq:ld}
+\end{align}
+
+With a leakage inductance taken as $0.15\,L_q$:
+
+\begin{align}
+L_\sigma &= 0.15\times0.8509 = 0.1276\ \mathrm{mH}\\
+L_{d,total} &= L_d + L_\sigma = 0.8308\ \mathrm{mH}\\
+L_{q,total} &= L_q + L_\sigma = 0.9785\ \mathrm{mH}\\
+\frac{L_q}{L_d} &= 1.1777
+\end{align}
+
+% ---------------------------------------------------------------- 7
+\section{Torque}
+
+\subsection{7.1 Current quantities}
+
+\begin{align}
+I_{peak} &= \sqrt{2}\,I = \sqrt{2}\times5 = 7.0711\ \mathrm{A}\\
+I_{path,peak} &= \frac{I_{peak}}{N_{par}} = \frac{7.0711}{2} = 3.5355\ \mathrm{A}
+\end{align}
+
+\subsection{7.2 Electromagnetic torque}
+
+In the rotor $dq$ reference frame with $\psi_d = \Psi_1 + L_d i_d$ and
+$\psi_q = L_q i_q$,
+
+\begin{equation}
+T \;=\; \frac{3}{2}\,p\left(\psi_d i_q - \psi_q i_d\right)
+\;=\; \frac{3}{2}\,p\left(\Psi_1 + L_d i_d\right)i_q \;-\; \frac{3}{2}\,p\,L_q\,i_q i_d
+\end{equation}
+
+The permanent-magnet and reluctance components at $i_d = 0$:
+
+\begin{align}
+T_{pm} &= \frac{3}{2}\,p\,\Psi_1\,I_{peak} \label{eq:tpm}\\[4pt]
+      &= 1.5 \times 7 \times 3.9499\times10^{-3} \times 7.0711 = 0.04147\ \mathrm{N\,m}\\[8pt]
+T_{rel} &= \frac{3}{2}\,p\,\frac{1}{2}(L_q - L_d) I_{peak}^2 \label{eq:trel}\\[4pt]
+       &= 1.5 \times 7 \times 0.5 \times (0.9785-0.8308)\times10^{-3} \times (7.0711)^2
+        = 0.03876\ \mathrm{N\,m}
+\end{align}
+
+Torque constant referred to rms phase current:
+
+\begin{equation}
+K_t \;=\; \frac{T_{pm}}{I} \;=\; \frac{0.04147}{5} \;=\; 0.00587\ \mathrm{N\,m/A_{rms}}
+\end{equation}
+
+\subsection{7.3 Rated torque and output}
+
+\begin{align}
+T_{rated} &= \frac{3}{2}\,p\,N_{ph}\,k_w\,\Phi_{p1}\,I_{peak} \label{eq:trated}\\
+          &= 1.5 \times 7 \times 3.9499\times10^{-3}\times7.0711 = 0.29327\ \mathrm{N\,m}\\
+P_{out} &= T_{rated}\,\omega_{mech} = 0.29327 \times \frac{2\pi\times3000}{60} = 92.132\ \mathrm{W}
+\end{align}
+
+\begin{center}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$\sigma$ & $B_\delta$ (T) & $\Phi_{p1}$ (mWb) & $E_{LL}$ (V) & $T$ (N\,m) & $P_{out}$ (W) \\
+\midrule
+1.00 & 0.9133 & 0.1111 & 11.5636 & 0.31877 & 100.14 \\
+0.95 & 0.8676 & 0.1056 & 10.9854 & 0.30283 & 95.14 \\
+\textbf{0.92} & \textbf{0.8402} & \textbf{0.1022} & \textbf{10.6385} & \textbf{0.29327} & \textbf{92.13} \\
+0.90 & 0.8220 & 0.1000 & 10.4073 & 0.28689 & 90.13 \\
+0.85 & 0.7763 & 0.0945 & 9.8291  & 0.27095 & 85.12 \\
+0.80 & 0.7306 & 0.0889 & 9.2509  & 0.25501 & 80.12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------- 8
+\section{Electric and Magnetic Loading}
+
+\begin{align}
+A &= \frac{2\,m\,I\,N_{ph}}{\pi D_{bore} L} \label{eq:aload}\\
+  &= \frac{2 \times 3 \times 5 \times 40}{\pi \times 0.044 \times 0.030} = 2.89373\times10^{5}\ \mathrm{A/m} = 289.37\ \mathrm{kA/m}\\[8pt]
+\frac{A}{2\pi r_{bore}} &= 2.0934\ \mathrm{A/mm}^2\\[6pt]
+B_{tr} &= \frac{\Phi_p}{\pi D_{bore} L} = \frac{2.5567\times10^{-4}}{\pi\times0.044\times0.030} = 0.0617\ \mathrm{T}\\[6pt]
+\text{torque coefficient } \frac{|T|}{D^2 L\,\omega_{mech}} &= 16.0726
+\end{align}
+
+% ---------------------------------------------------------------- 9
+\section{Copper Loss}
+
+\subsection{9.1 Conductor}
+
+\begin{align}
+A_c &= \frac{I_{path,peak}}{J} = \frac{3.5355}{10} = 0.3536\ \mathrm{mm}^2 \label{eq:ac}\\
+d_w &= \sqrt{\frac{4A_c}{\pi}} = \sqrt{\frac{4\times0.3536}{\pi}} = 0.6709\ \mathrm{mm}
+\end{align}
+
+\subsection{9.2 Mean turn length}
+
+For a coil spanning one slot pitch, with the end-turn extension taken as
+$1.5\,\tau_s$ per side:
+
+\begin{align}
+e &= 1.5\,\tau_s = 1.5 \times 11.5192 = 17.2788\ \mathrm{mm}\\
+l_{mt} &= 2L + 4e = 2(30) + 4(17.2788) = 129.115\ \mathrm{mm}
+\end{align}
+
+\subsection{9.3 Resistance and loss}
+
+\begin{align}
+\rho_{cu} &= \rho_{cu,20}\left(1+\alpha_{cu}\Delta T_{cu}\right) \label{eq:rhocu}\\
+  &= 1.724\times10^{-8}\left(1+0.00393\times45\right) = 2.02889\times10^{-8}\ \Omega\!\cdot\!\mathrm{m}\\[6pt]
+\mathcal{R}_{path} &= \frac{\rho_{cu}\,l_{mt}}{A_c} = \frac{(2.02889\times10^{-8})(0.129115)}{0.3536\times10^{-6}} = 0.00741\ \Omega\\[8pt]
+R_{ph} &= \frac{\mathcal{R}_{path}}{N_{par}} = \frac{0.00741}{2} = 0.00370\ \Omega\\[8pt]
+P_{Cu,dc} &= m I^2 R_{ph} = 3 \times 5^2 \times 0.00370 = 0.2779\ \mathrm{W}\\[6pt]
+P_{Cu,ac} &= P_{Cu,dc}\left(1+0.005 f_{inv}\right) = 0.2779\left(1+0.005\times150\right) = 0.4862\ \mathrm{W} \label{eq:pcu}
+\end{align}
+
+Total copper cross-section across all paths $= 0.7071\ \mathrm{mm}^2$.
+
+% ---------------------------------------------------------------- 10
+\section{Core Loss}
+
+\subsection{10.1 Iron volume}
+
+\begin{align}
+V_{yoke} &= \pi\left(r_{y,2}^2 - r_{y,1}^2\right)L
+  = \pi\left(38.5^2 - 32.5^2\right)(30) = 40150\ \mathrm{mm}^3 = 40.150\ \mathrm{cm}^3\\
+V_{teeth} &= Q\,b_t\,d_{sl}\,L = 12 \times 4.8 \times 10.5 \times 30 = 18144\ \mathrm{mm}^3 = 18.144\ \mathrm{cm}^3\\
+V_{iron} &= 58.294\ \mathrm{cm}^3\\
+M_{iron} &= V_{iron}\times7650 = 0.44595\ \mathrm{kg}
+\end{align}
+
+\subsection{10.2 Specific loss}
+
+The specific loss is expressed in datasheet-normalised form,
+
+\begin{equation}
+p(B,f) \;=\; p_{ref}\left(\frac{f}{f_{ref}}\right)^{a}\left(\frac{B}{B_{ref}}\right)^{b} \qquad [\mathrm{W/kg}]
+\end{equation}
+
+with $p_{ref} = 5.0$~W/kg at $f_{ref}=50$~Hz and $B_{ref}=1.5$~T, $b = 2.0$.
+The frequency exponent $a$ is material- and frequency-dependent and is carried
+through the calculation rather than assumed:
+
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$a$ & $b$ & $p$ (W/kg) & $P_{Fe}$ (W) \\
+\midrule
+1.0 & 2.0 & 32.706  & 14.585 \\
+\textbf{1.3} & \textbf{2.0} & \textbf{58.634} & \textbf{26.148} \\
+1.6 & 2.0 & 105.119 & 46.877 \\
+1.9 & 2.0 & 188.456 & 84.041 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{equation}
+P_{Fe} \;=\; p\,M_{iron} = 58.634 \times 0.44595 = 26.148\ \mathrm{W} \qquad (a = 1.3) \label{eq:pfe}
+\end{equation}
+
+\subsection{10.3 Lamination eddy term}
+
+For a stack of thickness $t_{sl}$ the classical slab result gives the eddy
+coefficient directly,
+
+\begin{align}
+k_e &= \frac{\pi^2 t_{sl}^2}{12} = \frac{\pi^2 (0.35\times10^{-3})^2}{12} = 1.0075\times10^{-7}\\[6pt]
+P_{eddy} &= k_e\,\frac{B^2 f_e^2}{\rho_{Fe}}\,V_{iron}\\[4pt]
+  &= (1.0075\times10^{-7})\,\frac{(1.45)^2(350)^2}{0.5546\times10^{-6}}\,(58.294\times10^{-6})
+   = 2.7275\ \mathrm{W}
+\end{align}
+
+\subsection{10.4 Rotor iron loss}
+
+In the rotor frame the permanent-magnet fundamental flux is stationary, so the
+rotor core loss arises only from slot harmonics:
+
+\begin{equation}
+P_{Fe,rotor} \;=\; 0.08\,P_{Fe} = 0.08 \times 26.148 = 2.092\ \mathrm{W} \label{eq:rot}
+\end{equation}
+
+% ---------------------------------------------------------------- 11
+\section{Flux Densities}
+
+\begin{align}
+B_{yoke} &= \frac{\Phi_p}{t_{yoke}L} = \frac{2.5567\times10^{-4}}{6.0\times10^{-3}\times0.030} = 1.4204\ \mathrm{T}\\[6pt]
+t_{yoke,\,req} &= \frac{\Phi_p}{1.20\,L} = \frac{2.5567\times10^{-4}}{1.20\times0.030} = 7.102\ \mathrm{mm}\\[8pt]
+B_{t,top} &= B_\delta\frac{\tau_s}{b_t}\,(0.55) = 0.8402\times\frac{11.5192}{4.8}\times0.55 = 1.1090\ \mathrm{T}\\[8pt]
+B_m &= \frac{\Phi_p}{w_m l_m} = 1.0653\ \mathrm{T}\\[6pt]
+\frac{B_\delta}{B_{r,T}} &= 0.6225 \qquad\text{(demagnetisation factor)}
+\end{align}
+
+% ---------------------------------------------------------------- 12
+\section{Loss Budget and Efficiency}
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Item} & \textbf{W} & \textbf{\% of $P_{out}$} & \textbf{Source} \\
+\midrule
+Stator iron        & 26.148 & 28.38 & Eq.~\eqref{eq:pfe} \\
+Rotor iron         &  2.092 &  2.27 & Eq.~\eqref{eq:rot} \\
+Copper (ac)        &  0.486 &  0.53 & Eq.~\eqref{eq:pcu} \\
+Mechanical + stray &  0.921 &  1.00 & $0.010\,P_{out}$ \\
+\midrule
+\textbf{Total loss} & \textbf{29.647} & \textbf{32.18} & \\
+\midrule
+\textbf{Input power} & \textbf{121.780} & & $P_{out}+\sum$ \\
+\midrule
+\textbf{Efficiency} & \multicolumn{3}{l}{\textbf{75.66 \%}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{equation}
+\eta \;=\; \frac{P_{out}}{P_{out}+\sum P_{loss}} = \frac{92.132}{121.780} = 0.7566
+\end{equation}
+
+Line current at unity power factor: $I_{line} = P_{out}/(\sqrt{3}V_{dc}) =
+92.132/(\sqrt{3}\times24) = 2.216$~A.
+
+% ---------------------------------------------------------------- 13
+\section{Cogging Torque}
+
+The slot permeance is expanded as a Fourier series whose harmonic orders are
+multiples of $\mathrm{lcm}(P,Q)$:
+
+\begin{equation}
+\Lambda(\theta) \;=\; \Lambda_0 + \sum_{n=1}^{\infty}\Lambda_n\cos\!\left(n\,\mathrm{lcm}(P,Q)\,\theta + \phi_n\right)
+\end{equation}
+
+The first-harmonic stored-energy ripple is
+
+\begin{equation}
+\Delta W_{m,1} \;=\; \frac{B_\delta^2}{4\mu_0}\cdot\frac{2\Lambda_1}{\pi}\cdot(b_o\,g)\,L
+\end{equation}
+
+and the cogging torque follows from the mechanical work over one cogging period,
+$2\pi/\mathrm{lcm}$:
+
+\begin{equation}
+T_{cog} \;=\; \Delta W_{m,1}\cdot\frac{\mathrm{lcm}(P,Q)}{2\pi}
+\end{equation}
+
+Taking $\Lambda_1/\Lambda_0 = 0.20$ with $\Lambda_1 = 0.7245$~m:
+
+\begin{align}
+\Delta W_{m,1} &= \frac{(0.8402)^2}{4(4\pi\times10^{-7})}\cdot\frac{2(0.7245)}{\pi}\cdot(2.2\times10^{-3})(0.6\times10^{-3})(0.030)\\
+             &= 2.5652\times10^{-3}\ \mathrm{J}\\[6pt]
+T_{cog} &= 2.5652\times10^{-3}\times\frac{84}{2\pi} = 34.29\ \mathrm{mN\,m}\\[6pt]
+\frac{T_{cog}}{T_{rated}} &= \frac{0.03429}{0.29327} = 11.69\ \%\\[6pt]
+f_{cog} &= \frac{n}{60}\,\mathrm{lcm}(P,Q) = \frac{3000}{60}\times84 = 4200\ \mathrm{Hz}
+\end{align}
+
+Scaling law: $T_{cog}\propto B_\delta^2/\mathrm{lcm}(P,Q)^2$.
+
+% ---------------------------------------------------------------- 14
+\section{Torque-Ripple Harmonics}
+
+The slot-harmonic pole numbers are $|P\pm2Qk|$:
+
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$k$ & $P-2Qk$ & $P+2Qk$ & $|\,\cdot\,|$ \\
+\midrule
+1 & $-10$ & 38 & 10 \\
+2 & $-34$ & 62 & 34 \\
+3 & $-58$ & 86 & 58 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The dominant slot harmonic is the 10-pole term, appearing at
+
+\begin{equation}
+f_{ripple} \;=\; \frac{n}{60}\times10 = \frac{3000}{60}\times10 = 500\ \mathrm{Hz}
+\end{equation}
+
+With a representative ripple amplitude of $0.08\,T_{rated}$:
+
+\begin{equation}
+T_{ripple} = 0.08 \times 0.29327 = 23.46\ \mathrm{mN\,m}
+\end{equation}
+
+% ---------------------------------------------------------------- 15
+\section{Thermal}
+
+Surface-flux method over the stator outer and bore surfaces:
+
+\begin{align}
+A_{surf} &= \left(2\pi r_{y,2} + 2\pi r_{bore}\right)L = \left(2\pi\times0.0385 + 2\pi\times0.022\right)(0.030) = 0.01140\ \mathrm{m}^2\\[6pt]
+\Delta T &= \frac{P_{loss}}{K_{th}A_{surf}} = \frac{29.647}{60.0 \times 0.01140} = 43.33\ \mathrm{K}\\[6pt]
+T_{wind} &= T_{amb} + \Delta T = 40 + 43.33 = 83.33\,^{\circ}\mathrm{C}
+\end{align}
+
+The predicted winding temperature of $83.3\,^{\circ}$C is consistent with the
+$85\,^{\circ}$C assumed when setting $\Delta T_{cu}=45$~K in Sections 2.2 and 9.3.
+
+% ---------------------------------------------------------------- 16
+\section{Summary of Calculated Quantities}
+
+\begin{longtable}{@{}p{46mm}p{30mm}p{62mm}@{}}
+\toprule
+\textbf{Quantity} & \textbf{Value} & \textbf{Equation} \\
+\midrule
+\endhead
+Pole-arc ratio $\alpha$            & 0.73964          & Eq.~\eqref{eq:kd} area $\tau_m$ \\
+Inter-pole gap $g_{p,min}$         & $2.1429$~mm     & Eq.~\eqref{eq:r1} \\
+Magnet MMF $F_m$                   & $3068.76$~A$\cdot$turn & Eq.~\eqref{eq:fm} \\
+Mean airgap density $B_\delta$     & $0.8402$~T      & Eq.~\eqref{eq:bdelta} \\
+Fundamental flux $\Phi_{p1}$       & $1.0223\times10^{-4}$~Wb & Eq.~\eqref{eq:phip1} \\
+Winding factor $k_w$               & 0.96593         & Sec.~5.1 \\
+Flux linkage $\Psi_1$              & $3.9499$~mWb$\cdot$turn & Sec.~5.2 \\
+$E_{LL,rms}$ at 3000 rpm           & $10.6385$~V     & Sec.~5.3 \\
+$K_e$                              & $47.890$~mV$\cdot$s/rad & Sec.~5.3 \\
+Maximum speed on 24 V              & $6767.8$~rpm    & Eq.~\eqref{eq:nmax} \\
+$L_d$                              & $0.8308$~mH    & Eq.~\eqref{eq:ld} \\
+$L_q$                              & $0.9785$~mH    & Eq.~\eqref{eq:lq} \\
+Saliency $L_q/L_d$                 & 1.1777          & Sec.~6 \\
+Torque constant $K_t$              & $0.00587$~N$\cdot$m/A & Sec.~7.2 \\
+Rated torque                       & $0.29327$~N$\cdot$m & Eq.~\eqref{eq:trated} \\
+Rated output                       & $92.132$~W     & Eq.~\eqref{eq:trated} \\
+Specific loading $A$               & $289.37$~kA/m  & Eq.~\eqref{eq:aload} \\
+Phase resistance $R_{ph}$          & $0.00370$~$\Omega$ & Sec.~9.3 \\
+Copper loss $P_{Cu,ac}$            & $0.486$~W      & Eq.~\eqref{eq:pcu} \\
+Stator iron loss $P_{Fe}$          & $26.148$~W     & Eq.~\eqref{eq:pfe} \\
+Rotor iron loss                    & $2.092$~W      & Eq.~\eqref{eq:rot} \\
+Total loss                         & $29.647$~W     & Sec.~12 \\
+Efficiency                         & \textbf{75.66 \%} & Sec.~12 \\
+Yoke flux density $B_{yoke}$       & $1.4204$~T     & Sec.~11 \\
+Tooth-tip density $B_{t,top}$      & $1.1090$~T     & Sec.~11 \\
+Cogging period $\lambda_{cog}$     & $4.2857^{\circ}$ & Sec.~1.4 \\
+Cogging torque $T_{cog}$          & $34.29$~mN$\cdot$m & Sec.~13 \\
+Cogging frequency                  & $4200$~Hz      & Sec.~13 \\
+Winding temperature                & $83.33\,^{\circ}$C & Sec.~15 \\
+\bottomrule
+\end{longtable}
+
+\end{document}

@@ -9,10 +9,14 @@ from pathlib import Path
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent.parent
 WORKSPACE_ROOT: Path = PROJECT_ROOT / "workspace"
 
-# ── Disable LangSmith tracing by default ──────────────────────────────
-if os.getenv("LANGSMITH_TRACING", "").lower() != "true":
-    os.environ["LANGSMITH_TRACING"] = "false"
-    os.environ["LANGCHAIN_TRACING_V2"] = "false"
+# ── LangSmith tracing (end-to-end observability) ────────────────────────
+# Settled in src/agent/tracing.py BEFORE any langchain import: loads .env
+# early, respects an explicit LANGSMITH_TRACING=true, mirrors the legacy
+# LANGCHAIN_TRACING_V2 / LANGCHAIN_PROJECT flags. See that module + the
+# LangSmith docs (observability-quickstart, trace-with-langgraph).
+from src.agent.tracing import ensure_tracing_env as _ensure_tracing_env
+
+_ensure_tracing_env()
 
 # ── Wiki paths (legacy — knowledge now in Deep Agents memory) ─────────
 WIKI_ROOT: Path = WORKSPACE_ROOT / "wiki"
@@ -335,9 +339,16 @@ def resolve_model_name(name: str, models: list[str] | None = None) -> tuple[str 
     return None, contains
 
 # ── Agent Execution Settings ──────────────────────────────────────────
-def get_recursion_limit() -> int | None:
-    """Return explicit LangGraph recursion limit, or None to use the framework default.
-    Opt-in via $MOTOR_RECURSION_LIMIT (legacy $RECURSION_LIMIT also honored)."""
+# LangGraph requires an int recursion_limit. The default caps a single agent
+# turn at 200 tool/LLM steps — enough for large sweeps (which span many turns)
+# while still stopping runaway loops fast instead of burning licence time.
+# Override via $MOTOR_RECURSION_LIMIT (legacy $RECURSION_LIMIT honored).
+DEFAULT_RECURSION_LIMIT = 200
+
+
+def get_recursion_limit() -> int:
+    """Return LangGraph recursion limit — 200 steps per turn by default.
+    Opt-out (raise/lower) via $MOTOR_RECURSION_LIMIT (legacy $RECURSION_LIMIT also honored)."""
     for _name in ("MOTOR_RECURSION_LIMIT", "RECURSION_LIMIT"):
         _raw = os.getenv(_name, "")
         if not _raw:
@@ -345,9 +356,9 @@ def get_recursion_limit() -> int | None:
         try:
             _val = int(str(_raw).strip())
         except (ValueError, TypeError):
-            return None
-        return _val if _val > 0 else None
-    return None
+            return DEFAULT_RECURSION_LIMIT
+        return _val if _val > 0 else DEFAULT_RECURSION_LIMIT
+    return DEFAULT_RECURSION_LIMIT
 
 # ── Config file loading ───────────────────────────────────────────────
 _config_cache: dict | None = None
@@ -377,13 +388,28 @@ def load_config() -> dict:
     return _config_cache
 
 # ── LLM client factory ────────────────────────────────────────────────
+_LLM_CACHE: dict = {}
+
+
+def clear_llm_cache() -> None:
+    """Invalidate cached LLM clients (tests, provider switch)."""
+    _LLM_CACHE.clear()
 
 
 def get_llm(model: str | None = None) -> "ChatOpenAI":
-    """Return a LangChain ChatOpenAI pointed at the active provider with retries and timeout protection."""
+    """Return a LangChain ChatOpenAI pointed at the active provider with retries and timeout protection.
+
+    Clients are cached per (provider, base_url, model) so repeated
+    build_agent/research calls don't pay reconstruction + env overhead.
+    """
     from langchain_openai import ChatOpenAI
 
     provider = resolve_provider()
+    cache_key = (provider["name"], provider["base_url"], model or MODEL_DEFAULT,
+                 provider.get("api_key", ""))
+    cached = _LLM_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     kwargs: dict = dict(
         model=model or MODEL_DEFAULT,
         base_url=provider["base_url"],
@@ -398,6 +424,7 @@ def get_llm(model: str | None = None) -> "ChatOpenAI":
     # Expose the context window so deepagents' SummarizationMiddleware uses
     # fraction-based triggers instead of its 170k-token no-profile fallback.
     llm.profile = {"max_input_tokens": MODEL_MAX_INPUT_TOKENS}
+    _LLM_CACHE[cache_key] = llm
     return llm
 
 
@@ -462,6 +489,7 @@ __all__ = [
     "MODEL_SYNTHESIS",
     "MODEL_MAX_INPUT_TOKENS",
     "get_recursion_limit",
+    "DEFAULT_RECURSION_LIMIT",
     "ZEN_MODELS_TTL_SECONDS",
     "ZEN_MODELS_TIMEOUT_SECONDS",
     "FALLBACK_MODELS",

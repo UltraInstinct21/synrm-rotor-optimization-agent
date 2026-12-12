@@ -165,8 +165,19 @@ From [[flux-barriers]], barrier design directly affects:
 3. Zhu, Z.Q., et al. "Cogging torque and torque ripple in PM motors." *IEEE Trans. on Magnetics*, 2020.
 4. Gieras, J.F., et al. "Noise and vibration in electrical machines." *Wiley-IEEE Press*, 2021.
 
+## Verified Motor-CAD Output Mappings
+
+*(Verified via local parameter RAG against `ActiveXParameters.xlsx`)*
+
+| Parameter | Role | Units | Description | Sheet |
+|---|---|---|---|---|
+| `TorqueRippleMsVw` | `o/p` | `Nm` | Torque ripple from Maxwell Stress & Virtual Works FEA over 180 electrical degrees | `motorcad/parameter_database/parameters/TorqueRippleMsVw.md` |
+| `TorqueRippleRms` | `o/p` | `Nm` | RMS torque ripple | `motorcad/parameter_database/parameters/TorqueRippleRms.md` |
+| `TorqueRippleRmsPerCent` | `o/p` | `Percent` | RMS torque ripple as a percentage of average torque | `motorcad/parameter_database/parameters/TorqueRippleRmsPerCent.md` |
+
 ## Related Pages
 
+- [[papers/ban-2025-srm-torque-ripple]] - Torque ripple reduction via skewing and asymmetric poles
 - [[torque-equation]] - Mathematical basis for torque production
 - [[synrm-topology]] - Motor topology affecting ripple characteristics
 - [[flux-barriers]] - Rotor design element influencing ripple

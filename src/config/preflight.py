@@ -145,6 +145,34 @@ def run_preflight() -> list[dict]:
                         "message": "TAVILY_API_KEY missing — web search disabled (/key tavily ...)"})
 
     try:
+        from src.agent.tracing import tracing_status
+
+        st = tracing_status()
+        if st["enabled"] and st["has_api_key"]:
+            results.append({"check": "LangSmith", "level": "ok",
+                            "message": f"tracing ON -> project '{st['project']}' (smith.langchain.com)"})
+        elif st["enabled"] and not st["has_api_key"]:
+            results.append({"check": "LangSmith", "level": "warn",
+                            "message": "LANGSMITH_TRACING=true but LANGSMITH_API_KEY missing — traces dropped"})
+        else:
+            results.append({"check": "LangSmith", "level": "warn",
+                            "message": "tracing OFF — set LANGSMITH_TRACING=true + LANGSMITH_API_KEY to see traces"})
+    except Exception as e:
+        results.append({"check": "LangSmith", "level": "warn", "message": str(e)})
+
+    try:
+        from src.motor.scoring import auto_score_enabled
+
+        if auto_score_enabled():
+            results.append({"check": "Auto-scoring", "level": "ok",
+                            "message": "ON — every solve scored (/score off for on-demand)"})
+        else:
+            results.append({"check": "Auto-scoring", "level": "warn",
+                            "message": "OFF — runs log unscored; optimization needs /score on"})
+    except Exception as e:
+        results.append({"check": "Auto-scoring", "level": "warn", "message": str(e)})
+
+    try:
         exe = Path(os.getenv("MOTORCAD_EXE", r"C:\Ansys_Motor-CAD\2025_1_1\Motor-CAD_2025_1_1.exe"))
         if exe.exists():
             results.append({"check": "Motor-CAD", "level": "ok", "message": str(exe)})

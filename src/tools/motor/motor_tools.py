@@ -15,16 +15,14 @@ from langchain_core.tools import tool
 
 @tool
 def validate_motor_params(params_json: str, spec_path: str = "") -> str:
-    """Validate a candidate geometry dict against the active machine spec.
+    """Check candidate geometry vs active spec BEFORE every solve (<< 90s FEA). PARALLEL-SAFE.
 
-    Call this BEFORE every Motor-CAD solve — it is cheaper than a 90 s FEA
-    run on rejected geometry. Single source of truth for ranges, ordering
-    (e.g. L1<L2<L3), minima, and locked params; never re-derive asserts.
+    Encodes ranges, ordering (L1<L2<L3), minima, locked params. N candidates?
+    Use batch_validate_params instead.
 
     Args:
-        params_json: JSON object of {param_name: value}, e.g.
-            '{"L1_Diameter": 100, "L2_Diameter": 130, "L3_Diameter": 160}'.
-        spec_path: Optional explicit spec file. Empty = active spec.
+        params_json: JSON {param: value}, e.g. '{"L1_Diameter": 100}'.
+        spec_path: Explicit spec file (empty = active spec).
 
     Returns:
         JSON {status ok|error, errors[], warnings[], spec}.
@@ -48,20 +46,23 @@ def validate_motor_params(params_json: str, spec_path: str = "") -> str:
 
 @tool
 def score_motor_result(results_json: str, spec_path: str = "") -> str:
-    """Score solve results against spec targets (computed pass/fail).
+    """Score solve outputs vs spec AFTER every solve (objective lower=better). PARALLEL-SAFE.
 
-    Call this AFTER every solve instead of eyeballing numbers. Derives shaft
-    power/efficiency from torque + input power + speed when possible.
+    Manual scoring entry point — auto-scoring after solves is governed by
+    $MOTOR_AUTO_SCORE (/score on|off; default on). When auto-scoring is off,
+    call this only on demand (user asked for compliance, optimization milestone).
+
+    Derives shaft power/efficiency from torque+power+speed. Spec numbers come
+    from spec.json — never copy them into scripts. N results? Use
+    batch_score_results instead.
 
     Args:
-        results_json: JSON object, e.g. '{"torque": 143.2,
-            "input_power_w": 46800, "speed_rpm": 3000, "power_factor": 0.87}'.
-            Missing targets are reported missing/failed.
-        spec_path: Optional explicit spec file. Empty = active spec.
+        results_json: JSON of MEASURED outputs, e.g. '{"torque": 100.0,
+            "input_power_w": 35000, "speed_rpm": 3000, "power_factor": 0.87}'.
+        spec_path: Explicit spec file (empty = active spec).
 
     Returns:
-        JSON {objective (lower better), checks[{key,label,value,target,min,
-        passed}], all_passed, spec}.
+        JSON {objective, checks[{key,value,target/min,passed}], all_passed, spec}.
     """
     from src.motor.scoring import score_candidate
     from src.motor.spec import load_active_spec

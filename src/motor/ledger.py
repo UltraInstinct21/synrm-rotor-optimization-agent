@@ -18,6 +18,16 @@ import time
 from pathlib import Path
 from typing import Any
 
+try:  # Optional LangSmith nesting for non-LLM spans (no-op without langsmith).
+    from langsmith import traceable
+except Exception:  # pragma: no cover
+    def traceable(*dargs, **dkwargs):
+        def _wrap(fn):
+            return fn
+        if dargs and callable(dargs[0]) and len(dargs) == 1 and not dkwargs:
+            return dargs[0]
+        return _wrap
+
 
 def ledger_base_dir() -> Path:
     override = os.getenv("MOTOR_LEDGER_DIR", "").strip()
@@ -52,6 +62,7 @@ def ledger_path(project_slug: str, base_dir: str | Path | None = None) -> Path:
     return base / project_slug / "ledger.jsonl"
 
 
+@traceable(name="log_candidate", run_type="chain")
 def log_candidate(record: dict[str, Any], project_slug: str = "",
                   base_dir: str | Path | None = None) -> Path:
     """Append one candidate record; returns the ledger path."""

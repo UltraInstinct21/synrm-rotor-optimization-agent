@@ -63,7 +63,7 @@ def check_motorcad_env(cache_ttl_sec: float = 30.0) -> str:
         if now - last_time < cache_ttl_sec:
             return cached_val
 
-    mc_exe = r"C:\Ansys_Motor-CAD\2025_1_1\Motor-CAD_2025_1_1.exe"
+    mc_exe = os.environ.get("MOTORCAD_EXE", r"C:\Ansys_Motor-CAD\2025_1_1\Motor-CAD_2025_1_1.exe")
     result = "Connected (v2025.1)" if os.path.exists(mc_exe) else "Standby / Ready"
     _MOTORCAD_CACHE = (now, result)
     return result
